@@ -41,3 +41,11 @@ def test_failed_query_is_an_error(tmp_path):
 def test_dates_and_truth_values():
     assert verify.same("2020-01-02", "2020-01-02T00:00:00") and not verify.same("2020-01-02", "2020-01-03T00:00:00")
     assert verify.same("True", "true") and not verify.same(None, "0")
+
+
+def test_rows_power_bi_leaves_out_are_counted_and_joined_text_may_be_empty(tmp_path):
+    r = verify.compare_sheet(SHEET, WANT + [[None, "z"]], answer(tmp_path, ["<C1>2</C1>", "<C0>x</C0><C1>1.5</C1>"]))
+    assert r["matches"] and r["empty_rows"] == 1
+    joined = {**SHEET, "columns": [{"label": "n", "measure": True, "text_list": True}, SHEET["columns"][1]]}
+    assert verify.compare_sheet(joined, [[None, "x"]], answer(tmp_path, ["<C0>x</C0><C1></C1>"]))["matches"]
+    assert not verify.compare_sheet(SHEET, [[None, "x"]], answer(tmp_path, ["<C0>x</C0><C1>0</C1>"]))["matches"]

@@ -114,7 +114,8 @@ class Model:
         self.calculated: dict[str, list[dict]] = {}
         self.measures: dict[str, list[dict]] = {}
         self.failed: dict[tuple[str, str], str] = {}
-        self.by_key: dict = {}
+        self.by_key: dict = {("param", p.name): self.names.new_column(self.names.param_tables[p.name], p.caption)
+                             for p in wb.parameters.values()}
         self.done: set[tuple[str, str]] = set()
         self.external: dict[str, object] = {}  # data files written next to the model
 
@@ -342,6 +343,15 @@ class Model:
             t["measures"] = self.measures[name]
         return t
 
+    def param_literal(self, p, value: str) -> str:
+        t = ToDax(self.fields, self.names, "")
+        return t.literal(F.parse(value) if p.datatype in ("date", "datetime") else F.Lit(cast(value, p.datatype), p.datatype))
+
+    def param_filter(self, name: str, value: str) -> str:
+        """Picks a parameter value the way its slicer does."""
+        p, table = self.wb.parameters[name], self.names.param_tables[name]
+        return f"TREATAS({{{self.param_literal(p, value)}}}, {quote_table(table)}{quote_column(self.by_key[('param', name)])})"
+
     def param_table(self, p) -> dict:
         table = self.names.param_tables[p.name]
         kind = p.datatype
@@ -351,11 +361,8 @@ class Model:
             count = int((hi - lo) / step + 1e-9) + 1
             if count <= 10000:
                 values = [cast(str(round(lo + i * step, 10)), kind) for i in range(count)]
-        name = self.names.new_column(table, p.caption)
-        self.by_key[("param", p.name)] = name
-        t = ToDax(self.fields, self.names, "")
-        default = cast(p.value, kind)
-        lit = t.literal(F.Lit(default, kind)) if kind not in ("date", "datetime") else t.literal(F.parse(p.value))
+        name = self.by_key[("param", p.name)]
+        lit = self.param_literal(p, p.value)
         self.measures.setdefault(table, []).insert(0, {
             "name": self.names.param_values[p.name],
             "expression": f"SELECTEDVALUE({quote_table(table)}{quote_column(name)}, {lit})"})

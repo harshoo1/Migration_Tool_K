@@ -29,6 +29,9 @@ STEPS = ["Find the workbook", "Read the workbook", "Read the data", "Convert the
          "Convert the sheets", "Work out expected numbers", "Write the Power BI project", "Check the files"]
 
 
+CASES = 10  # other parameter values tried for each parameter
+
+
 class Cancelled(Exception):
     pass
 
@@ -123,16 +126,14 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
 
             step(4, "Converting sheets to visuals")
             converter = SheetConverter(model)
-            visuals, queries = {}, {}
+            visuals = {}
             for ws in wb.worksheets:
                 v = converter.convert(ws)
                 visuals[ws.name] = v
-                if v.sql:
-                    queries[ws.name] = converter.check_query(v)
                 emit(message=f"{ws.name}: {v.type}" + ("" if v.status != "manual" else " (needs work by hand)"))
 
             step(5, "Working out the numbers Tableau shows")
-            expected = expected_numbers(visuals, queries, wb, files, target / "checks", model, emit)
+            expected = expected_numbers(visuals, converter, wb, files, target / "checks", emit)
 
             step(6, "Writing the Power BI project")
             bim = model.build()
@@ -228,27 +229,44 @@ def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> list:
     return found
 
 
-def expected_numbers(visuals, queries, wb, files, folder: Path, model, emit) -> dict[str, int]:
+def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[str, int]:
     """Ask Tableau's own engine for each sheet's numbers and save them."""
     done, index = {}, []
-    for v in visuals.values():
+
+    def save(v, conv, case: str) -> bool:
         ds = next((ws.datasources for ws in wb.worksheets if ws.name == v.sheet), [])
         source = next((f for i, f in files.items() if i in ds), None)
         if not v.sql or source is None:
             v.sql_problem = v.sql_problem or "the data is missing"
-            continue
+            return False
         try:
             rows = source.query(re.sub(r"\{table:([^}]*)\}", lambda m: str(source.tables[m.group(1)]), v.sql))
         except Exception as e:  # the engine rejected the query: report it, keep going
             v.sql_problem = str(e).split("\n")[0][:200]
-            continue
-        file = safe_name(v.sheet)
+            return False
+        file = safe_name(v.sheet) if not case else f"cases/{safe_name(v.sheet)[:40]} {len(index)}"
         write_csv(folder / f"{file}.expected.csv", [f.label.strip() or "Text" for f in v.fields()], rows)
-        (folder / f"{file}.dax").write_text(queries[v.sheet], encoding="utf-8")
-        done[v.sheet] = len(rows)
-        index.append({"id": f"sheet{len(index)}", "sheet": v.sheet, "file": file,
-                      "columns": [{"label": f.label, "measure": f.measure} for f in v.fields()],
+        (folder / f"{file}.dax").write_text(conv.check_query(v), encoding="utf-8")
+        index.append({"id": f"sheet{len(index)}", "sheet": v.sheet, "case": case, "file": file,
+                      "columns": [{"label": f.label, "measure": f.measure, "text_list": f.text_list} for f in v.fields()],
                       "row_shown": any(f.kind == "true" for f in v.filters)})
+        if not case:
+            done[v.sheet] = len(rows)
+        return True
+
+    for v in visuals.values():
+        save(v, converter, "")
+    # One saved parameter value proves little, so try a few others from its list.
+    for p in wb.parameters.values():
+        others = [m for m in p.members if m != p.value] if p.domain == "list" else []
+        for value in dict.fromkeys(others[len(others) * k // CASES] for k in range(CASES) if others):
+            conv = SheetConverter(converter.m, {p.name: value})
+            for ws in wb.worksheets:
+                v = visuals[ws.name]
+                if v.sheet in done:
+                    other = conv.convert(ws)
+                    if other.sql != v.sql:  # the sheet depends on this parameter
+                        save(other, conv, f"{p.caption} = {value}")
     dump(folder / "_index.json", index)
     emit(message=f"Expected numbers saved for {len(done)} of {len(visuals)} sheets")
     return done

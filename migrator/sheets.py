@@ -38,6 +38,7 @@ class Field:
     column: str = ""  # Tableau column it came from
     sql: str | None = None
     homes: frozenset = frozenset()  # related tables it reads
+    text_list: bool = False  # several values joined as text, so nothing and empty text look the same
     calc: tuple | None = None  # (kind, fields it runs along, fields it restarts for)
 
     @property
@@ -95,8 +96,8 @@ class Visual:
 
 
 class SheetConverter:
-    def __init__(self, model: Model):
-        self.m = model
+    def __init__(self, model: Model, params: dict[str, str] | None = None):
+        self.m, self.params = model, params or {}  # parameter values to use instead of the saved ones
 
     def convert(self, ws: Worksheet) -> Visual:
         v = Visual(ws.name, "tableEx")
@@ -189,7 +190,7 @@ class SheetConverter:
 
     def sql(self, node) -> str | None:
         try:
-            return ToSql(self.m.fields, self.ds).sql(node)
+            return ToSql(self.m.fields, self.ds, self.params).sql(node)
         except (Unsupported, F.FormulaError) as e:
             self.v.sql_problem = str(e)
             return None
@@ -262,7 +263,7 @@ class SheetConverter:
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, name, dax, fmt, base.table)
         spec = (c.kind, tuple(f.ref for f in along), tuple(f.ref for f in rest))
-        return Field(base.table, self.m.by_key[key], True, name, "real", i.column, base.sql, base.homes, spec)
+        return Field(base.table, self.m.by_key[key], True, name, "real", i.column, base.sql, base.homes, calc=spec)
 
     def calcs_fit(self) -> None:
         """A table calculation is right only if the visual shows exactly the fields it was built for."""
@@ -296,7 +297,7 @@ class SheetConverter:
             dax = f"CONCATENATEX(VALUES({plain.ref}), {plain.ref}, UNICHAR(10), {plain.ref})"
             self.m.add_measure(self.ds, key, plain.label + " (text)", t.wrap(self.gate(dax, t)), table=plain.table)
         sql = f"string_agg(distinct cast({plain.sql} as text), '\n')" if plain.sql else None
-        return Field(plain.table, self.m.by_key[key], True, plain.label, "string", i.column, sql, plain.homes)
+        return Field(plain.table, self.m.by_key[key], True, plain.label, "string", i.column, sql, plain.homes, text_list=True)
 
     # ---- filters ---------------------------------------------------------------
 
@@ -744,6 +745,7 @@ class SheetConverter:
     def check_query(self, v: Visual) -> str:
         """A DAX query that returns the same table from Power BI."""
         args = [f.ref for f in v.fields() if not f.measure]
+        args += [self.m.param_filter(p, value) for p, value in self.params.items()]
         for f in v.filters:
             if f.kind == "true":
                 continue  # added below as a column: rows where it is blank drop out

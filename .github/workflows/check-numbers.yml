@@ -3,7 +3,7 @@
 name: Check numbers
 on:
   push:
-    paths: ["migrator/**", "sample_dashboards/**", "requirements.txt", ".github/workflows/check-numbers.yml"]
+    paths: ["migrator/**", "tests/**", "sample_dashboards/**", "requirements.txt", ".github/workflows/check-numbers.yml"]
   workflow_dispatch:
 permissions:
   contents: write  # only to save the result on the numbers-check branch
@@ -22,14 +22,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Convert the sample
+      - name: Convert the sample and two small test workbooks
         run: |
-          python -m pip install -q -r requirements.txt
-          python -m migrator run sample_dashboards --out out --no-claude
+          python -m pip install -q -r requirements.txt pytest
+          New-Item -ItemType Directory -Force books/related, books/calcs, work | Out-Null
+          Copy-Item sample_dashboards books/sample -Recurse
+          $env:PYTHONPATH = "tests"
+          python -c "import test_related, test_calcs, pathlib as p; test_related.book(p.Path('books/related')); test_calcs.book(p.Path('books/calcs'))"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $result = (Get-ChildItem out -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
-          "RESULT=$result" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          python -m migrator.verify prepare "$result" work
+          foreach ($b in 'sample', 'related', 'calcs') {
+            python -m migrator run "books/$b" --out "out/$b" --no-claude
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $result = (Get-ChildItem "out/$b" -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
+            python -m migrator.verify prepare "$result" "work/$b"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Install Analysis Services (Developer edition, tests only)
         timeout-minutes: 25
         run: |
@@ -49,27 +56,33 @@ jobs:
           if (-not (Get-Module -ListAvailable SqlServer)) { Install-Module SqlServer -Force -Scope CurrentUser -AllowClobber }
           Import-Module SqlServer
           trap { "$_" | Add-Content work/errors.txt; exit 1 }
-          foreach ($step in 'load', 'refresh') {
-            $answer = Invoke-ASCmd -Server $env:SERVER -InputFile "work/$step.json"
-            $answer | Out-File "work/$step.xml" -Encoding utf8
-            if ($answer -match '<Error ') { throw "$step failed" }
-          }
-          foreach ($q in Get-ChildItem work/queries/*.dax) {
-            try { $a = Invoke-ASCmd -Server $env:SERVER -Database MigrationCheck -Query (Get-Content $q -Raw -Encoding utf8) }
-            catch { $a = "$_" }
-            [IO.File]::WriteAllText("$PWD/work/answers/$($q.BaseName).xml", $a)
+          foreach ($b in 'sample', 'related', 'calcs') {
+            foreach ($step in 'load', 'refresh') {
+              $answer = Invoke-ASCmd -Server $env:SERVER -InputFile "work/$b/$step.json"
+              $answer | Out-File "work/$b/$step.xml" -Encoding utf8
+              if ($answer -match '<Error ') { throw "$b $step failed" }
+            }
+            foreach ($q in Get-ChildItem "work/$b/queries/*.dax") {
+              try { $a = Invoke-ASCmd -Server $env:SERVER -Database MigrationCheck -Query (Get-Content $q -Raw -Encoding utf8) }
+              catch { $a = "$_" }
+              [IO.File]::WriteAllText("$PWD/work/$b/answers/$($q.BaseName).xml", $a)
+            }
           }
       - name: Compare with Tableau's numbers
         run: |
-          python -m migrator.verify compare "$env:RESULT" work
-          $code = $LASTEXITCODE
-          Get-Content work/NUMBERS_CHECK.md -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
-          exit $code
+          $bad = 0
+          foreach ($b in 'sample', 'related', 'calcs') {
+            $result = (Get-ChildItem "out/$b" -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
+            python -m migrator.verify compare "$result" "work/$b"
+            if ($LASTEXITCODE) { $bad = 1 }
+            Get-Content "work/$b/NUMBERS_CHECK.md" -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          }
+          exit $bad
       - name: Save the result on the numbers-check branch
         if: always()
         run: |
           New-Item -ItemType Directory -Force save | Out-Null
-          Copy-Item work/*.md, work/*.json, work/*.xml, work/*.txt, work/answers save -Recurse -Exclude load.json -ErrorAction SilentlyContinue
+          Copy-Item work/* save -Recurse -Exclude load.json, queries -ErrorAction SilentlyContinue
           "commit $env:GITHUB_SHA, job ${{ job.status }}" | Out-File save/RUN.txt -Encoding utf8
           cd save
           git init -q -b numbers-check

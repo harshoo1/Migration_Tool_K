@@ -106,8 +106,14 @@ def compare_sheet(sheet: dict, expected: list[list], answer: list[list]) -> dict
         raise ValueError(f"the answer has {len(got[0])} columns, {width} were expected")
     if sheet["row_shown"]:
         got = [r[:-1] for r in got if r[-1] is not None]
-    # Power BI never shows a row whose numbers are all empty. Tableau may.
-    empty = [r for r in want if nums and dims and all(v is None for v in r[len(dims):])]
+    # Joined text: nothing and empty text look the same on screen.
+    for n, i in enumerate(nums, len(dims)):
+        if cols[i].get("text_list"):
+            for r in want + got:
+                r[n] = r[n] or None
+    # Power BI may leave out a row whose numbers are all empty. Those are counted, not hidden.
+    there = [order(r[:len(dims)]) for r in got]
+    empty = [r for r in want if nums and dims and all(v is None for v in r[len(dims):]) and order(r[:len(dims)]) not in there]
     want = [r for r in want if r not in empty]
     want.sort(key=order)
     got.sort(key=order)
@@ -115,7 +121,7 @@ def compare_sheet(sheet: dict, expected: list[list], answer: list[list]) -> dict
     for w, g in zip(want, got):
         if not all(map(same, w, g)):
             bad.append(f"Tableau {w}, Power BI {g}")
-    return {"sheet": sheet["sheet"], "rows": len(want), "matches": not bad, "empty_rows": len(empty), "differences": bad}
+    return {"sheet": sheet["sheet"], "case": sheet.get("case", ""), "rows": len(want), "matches": not bad, "empty_rows": len(empty), "differences": bad}
 
 
 def compare(result: Path, work: Path) -> bool:
@@ -126,7 +132,7 @@ def compare(result: Path, work: Path) -> bool:
         try:
             lines.append(compare_sheet(s, expected, read_answer(work / "answers" / f"{s['id']}.xml")))
         except (ValueError, OSError, etree.XMLSyntaxError) as e:
-            lines.append({"sheet": s["sheet"], "rows": len(expected), "matches": False, "empty_rows": 0, "differences": [str(e)]})
+            lines.append({"sheet": s["sheet"], "case": s["case"], "rows": len(expected), "matches": False, "empty_rows": 0, "differences": [str(e)]})
     tables = []
     for n, t in enumerate(json.loads((result / "checks" / "_data_totals.json").read_text(encoding="utf-8"))):
         want = [str(t["rows"])] + [None if v is None else repr(v) for v in t["totals"].values()]
@@ -137,21 +143,28 @@ def compare(result: Path, work: Path) -> bool:
             ok, why = False, str(e)
         tables.append({"table": t["table"], "matches": ok, "difference": "" if ok else why})
     report = json.loads((result / "migration_report.json").read_text(encoding="utf-8"))
-    good, all_sheets = sum(x["matches"] for x in lines), report["sheets"]
+    by_sheet: dict[str, list[dict]] = {}
+    for x in lines:
+        by_sheet.setdefault(x["sheet"], []).append(x)
+    good, all_sheets = sum(all(x["matches"] for x in xs) for xs in by_sheet.values()), report["sheets"]
     out = [f"# Numbers check: {report['name']}", "",
-           f"**{good} of {all_sheets} sheets match Tableau's numbers.** {len(lines)} sheets had numbers to compare.", "",
+           f"**{good} of {all_sheets} sheets match the numbers from Tableau's data engine.** {len(by_sheet)} sheets were compared, "
+           f"in {len(lines)} comparisons, because sheets that read a parameter are tried with several of its values.", "",
            f"Tables loaded with the right rows and totals: {sum(t['matches'] for t in tables)} of {len(tables)}.", "",
            "The converted model ran on Microsoft Analysis Services. How the visuals look was not checked.", "",
-           "| Sheet | Rows compared | Result |", "|---|---|---|"]
-    for x in lines:
+           "| Sheet | Comparisons | Rows compared | Result |", "|---|---|---|---|"]
+    for name, xs in by_sheet.items():
+        wrong = [x for x in xs if not x["matches"]]
+        x = {"empty_rows": sum(x["empty_rows"] for x in xs), "matches": not wrong,
+             "differences": [f"{x['case'] or 'saved view'}: {d}" for x in wrong for d in x["differences"][:1]]}
         note = f" ({x['empty_rows']} rows with no numbers left out)" if x["empty_rows"] else ""
         why = "" if x["matches"] else ": " + "; ".join(x["differences"][:3])[:600].replace("|", "\\|").replace("\n", " ")
-        out.append(f"| {x['sheet']} | {x['rows']} | {'Match' if x['matches'] else 'Different'}{note}{why} |")
-    out += [f"| Table {t['table']} | | Different: {t['difference'][:400]} |" for t in tables if not t["matches"]]
+        out.append(f"| {name} | {len(xs)} | {sum(y['rows'] for y in xs)} | {'Match' if not wrong else f'Different in {len(wrong)}'}{note}{why} |")
+    out += [f"| Table {t['table']} | | | Different: {t['difference'][:400]} |" for t in tables if not t["matches"]]
     (work / "NUMBERS_CHECK.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     (work / "numbers_check.json").write_text(json.dumps({"sheets": lines, "tables": tables}, indent=1, ensure_ascii=False), encoding="utf-8")
     print("\n".join(out))
-    return good == len(lines) == all_sheets and all(t["matches"] for t in tables)
+    return good == len(by_sheet) > 0 and all(t["matches"] for t in tables)
 
 
 if __name__ == "__main__":

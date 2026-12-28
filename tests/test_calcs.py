@@ -52,9 +52,7 @@ SHEETS = {
 REFUSED = ["running text", "difference", "in pane", "two steps", "split by colour"]
 
 
-@pytest.fixture(scope="module")
-def done(tmp_path_factory):
-    folder = tmp_path_factory.mktemp("calcs")
+def book(folder: Path) -> Path:
     (folder / "t.csv").write_text(ROWS)
     cols = "".join(f"<column name='{n}' datatype='{t}' ordinal='{i}'/>" for i, (n, t) in enumerate(COLUMNS))
     records = "".join(f"<metadata-record class='column'><remote-name>{n}</remote-name><local-name>[{n}]</local-name>"
@@ -68,7 +66,13 @@ def done(tmp_path_factory):
 <column name='[bin]' caption='Age (bin)' datatype='integer' role='dimension'>
 <calculation class='bin' formula='[Age]' peg='0' size-parameter='[Parameters].[Size]'/></column>
 </datasource></datasources><worksheets>{''.join(SHEETS.values())}</worksheets></workbook>""")
-    r = run(str(folder / "w.twb"), str(folder / "out"), lambda **_: None, use_claude=False)[0]
+    return folder / "w.twb"
+
+
+@pytest.fixture(scope="module")
+def done(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("calcs")
+    r = run(str(book(folder)), str(folder / "out"), lambda **_: None, use_claude=False)[0]
     assert r["file_problems"] == 0
     out = Path(r["folder"])
     return out, {s["sheet"]: s for s in json.loads((out / "migration_report.json").read_text())["sheet_details"]}
