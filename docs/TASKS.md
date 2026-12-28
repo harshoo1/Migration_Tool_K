@@ -18,8 +18,6 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group B: filters (`workbook.py`, `sheets.py`)
 
-**4. Data source filter on part of a date.** 39 sheets, 34 alone, all in Email Marketing. One rule, many sheets.
-
 **5. Relative dates and combined ("crossjoin") filters.** 5 sheets. Relative dates move with today's date: decide how the expected numbers are fixed to a day.
 
 ## Group C: charts (`sheets.py`, `report.py`)
@@ -39,6 +37,8 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 **11. Parameter that switches the category.** 5 sheets. A formula such as "if the parameter is Region then [Region] else [Segment]", used as a heading. Power BI has field parameters for this; the row context rules in `docs/DESIGN.md` explain why a column cannot do it.
 
 **12. Small ones.** PROPER, DATETRUNC with a changing part, and simple fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
+
+**18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Weeks depend on the source's first day of the week and are refused in filters on the source.
 
 **13. INCLUDE and EXCLUDE.** Not needed by these 12 dashboards, but common elsewhere.
 

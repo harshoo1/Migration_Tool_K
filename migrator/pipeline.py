@@ -215,7 +215,8 @@ def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> list:
                 raise Unsupported("it filters related tables")
             if flt.kind == "unsupported" or fields.uses_param(ds.id, col):
                 raise Unsupported(flt.detail or "it reads a parameter")
-            node = condition(F.Ref(col), flt, fields.type(ds.id, F.Ref(col)))
+            whole = SheetConverter.tree(flt.field)
+            node = condition(whole, flt, fields.type(ds.id, whole))
             f.keep(ToSql(fields, ds.id).sql(node))
             wb.issues.append(Issue("info", ds.caption, f"The data source filter on [{fields.column(ds.id, col).caption}] was applied to the data."))
         except (Unsupported, F.FormulaError) as e:

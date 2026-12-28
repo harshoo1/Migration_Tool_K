@@ -156,7 +156,8 @@ class SheetConverter:
     def is_measure(self, i: Instance) -> bool:
         return i.derivation in AGGS or i.derivation == "User"
 
-    def tree(self, i: Instance):
+    @staticmethod
+    def tree(i: Instance):
         if i.derivation in AGGS:
             return F.Call(AGGS[i.derivation], (F.Ref(i.column),))
         if i.derivation in DATE_PARTS:

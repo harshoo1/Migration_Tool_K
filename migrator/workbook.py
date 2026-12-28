@@ -123,6 +123,9 @@ class _Reader:
     def datasource(self, d) -> None:
         ds = DataSource(d.get("name"), (d.get("caption") or d.get("name")).strip())
         self.wb.datasources[ds.id] = ds
+        starts = {o.get("fiscal-year-start") for o in d.iter("date-options", "column")} - {None, "", "0", "1", "january"}
+        if starts:
+            ds.problem = "its fiscal year does not start in January"
         live = d.find("connection")
         named = d.find("connection/named-connections/named-connection/connection")
         ds.connection = (named if named is not None else live).get("class", "") if live is not None else ""
@@ -290,6 +293,11 @@ class _Reader:
         if "].[Action (" in ref:
             return self.action_filter(f, known)
         inst = self.field(ref, known) or (Instance(ds, bare(ref)) if ds and ref else None)
+        if ds and inst and inst.column not in self.wb.datasources[ds].columns:
+            column, how = linked_field(f"[{ds}].[{inst.column}]")  # a filter on the data source itself, such as [yr:Date:ok]
+            if how == "?":
+                return Filter(inst, "unsupported", detail="this kind of field")
+            inst = Instance(ds, column, how)
         if inst is None:
             return Filter(Instance("", f.get("column") or ""), "unsupported", detail="unknown field")
         if f.get("class") == "quantitative":
