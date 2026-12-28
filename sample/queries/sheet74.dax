@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'SocDecVulnerability'[Socio-economic and demographic characteristics (2014)(k) (display)],
+    'SocDecVulnerability'[typeValueComun (display)],
+    TREATAS({"Ferrara"}, 'City_param'[City_param]),
+    "Values_new 2", [Values_new (text)],
+    "(row shown)", [Row shown (this sheet's filter) (2)]
+)
