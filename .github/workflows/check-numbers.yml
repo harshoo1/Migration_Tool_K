@@ -6,7 +6,10 @@ on:
     paths: ["migrator/**", "sample_dashboards/**", "requirements.txt", ".github/workflows/check-numbers.yml"]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write  # only to save the result on the numbers-check branch
+concurrency:
+  group: numbers
+  cancel-in-progress: true
 jobs:
   numbers:
     runs-on: windows-2022
@@ -55,11 +58,14 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content work/NUMBERS_CHECK.md -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           exit $code
-      - uses: actions/upload-artifact@v4
+      - name: Save the result on the numbers-check branch
         if: always()
-        with:
-          name: numbers-check
-          path: |
-            work
-            out/*/checks
-            out/*/MIGRATION_REPORT.md
+        run: |
+          New-Item -ItemType Directory -Force save | Out-Null
+          Copy-Item work/*.md, work/*.json, work/*.xml, work/answers save -Recurse -Exclude load.json -ErrorAction SilentlyContinue
+          "commit $env:GITHUB_SHA, job ${{ job.status }}" | Out-File save/RUN.txt -Encoding utf8
+          cd save
+          git init -q -b numbers-check
+          git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Numbers check for $env:GITHUB_SHA"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$env:GITHUB_REPOSITORY.git" numbers-check
