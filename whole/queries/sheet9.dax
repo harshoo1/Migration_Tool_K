@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "Sales 1", [Sum of Sales (2)],
+    "(row shown)", [Filter on up]
+)

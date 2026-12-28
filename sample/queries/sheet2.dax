@@ -1,0 +1,10 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[All],
+    "Fire Perc Population 1", [Sum of Fire Perc Population],
+    "Fire Perc Area 2", [Sum of Fire Perc Area],
+    "Fire Perc Residential 3", [Sum of Fire Perc Residential],
+    "Fire Perc Transport 4", [Sum of Fire Perc Transport],
+    "Fire Perc Commercial 5", [Sum of Fire Perc Commercial],
+    "Name 6", [Value of Name]
+)

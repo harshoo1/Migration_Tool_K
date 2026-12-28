@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    TREATAS({2023}, 'Year'[Year]),
+    "Sales 1", [Sum of Sales (2)],
+    "(row shown)", [Filter on up]
+)
