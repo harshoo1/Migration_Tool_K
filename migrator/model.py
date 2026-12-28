@@ -100,9 +100,13 @@ class DataSource:
 class TableCalc:
     """A quick table calculation, such as percent of total."""
 
-    kind: str  # PctTotal, CumTotal
+    kind: str  # PctTotal, CumTotal, WindowTotal, Difference, PctDiff, Rank, or Typed for a formula
     direction: str  # Rows (across), Columns (down), Table, Field, ...
     along: tuple[str, ...] = ()  # names of the fields it runs along, for direction Field
+    fn: str = "Sum"  # what a moving calculation does: Sum, Avg, Min, Max
+    window: tuple[int, int] = (0, 0)  # first and last row of a moving calculation, or the row to compare with
+    whole: bool = False  # empty until the window has all its rows
+    rank: str = ""  # such as "Competition,Descending"
 
 
 @dataclass(frozen=True)
@@ -126,6 +130,8 @@ class Filter:
     low: str | None = None
     high: str | None = None
     detail: str = ""
+    top: tuple[str, str] | None = None  # (how many, formula they are ordered by), for kind top
+    context: bool = False
 
 
 @dataclass

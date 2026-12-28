@@ -319,7 +319,17 @@ class _Reader:
                 values = members(kids[1])
                 if values is not None:
                     return Filter(inst, "notin", values)
+        if fn == "end" and top_filter(g):
+            return Filter(inst, "top", top=top_filter(g))
+        if fn == "end":
+            return Filter(inst, "unsupported", detail="this form of a top or bottom filter")
         return Filter(inst, "unsupported", detail=f"filter type '{fn}'")
+
+    def sheet_filter(self, x, known) -> Filter | None:
+        f = self.filter(x, known)
+        if f:
+            f.context = x.get("context") == "true"
+        return f
 
     def action_filter(self, f, known) -> Filter:
         """What a dashboard action had selected when the workbook was saved."""
@@ -358,7 +368,7 @@ class _Reader:
         title = w.find("layout-options/title")
         sheet = Worksheet(
             name, sources, self.shelf(t.findtext("rows"), known), self.shelf(t.findtext("cols"), known),
-            marks, encodings, [f for f in (self.filter(x, known) for x in t.findall("view/filter")) if f],
+            marks, encodings, [f for f in (self.sheet_filter(x, known) for x in t.findall("view/filter")) if f],
             self.runs(title, known) if title is not None else None, ref_lines=refs,
             folded=any(e.get("fold") == "true" for e in t.iter("encoding")))
         sheet.has_map = t.find("view/mapsources/mapsource") is not None
@@ -449,19 +459,51 @@ def linked_field(ref: str | None) -> tuple[str, str]:
 
 
 def table_calc(nodes) -> TableCalc | None:
-    """Read a quick table calculation. None if any setting on it is unfamiliar."""
+    """Read a table calculation. None if any setting on it is unfamiliar."""
     if len(nodes) != 1:
         return None
     n = nodes[0]
     along = [n.get("ordering-field")] if n.get("ordering-field") else []
     along += [o.get("field") for o in n.findall("order")]
     names = [FIELD.search(a or "") for a in along]
-    if (n.get("type") not in ("PctTotal", "CumTotal") or n.get("aggregation", "Sum") != "Sum"
-            or set(n.attrib) - {"type", "aggregation", "ordering-type", "ordering-field"}
-            or any(c.tag != "order" for c in n) or None in names
+    kind = n.get("type", "Typed")
+    own = {"PctTotal": {"aggregation"}, "CumTotal": {"aggregation"}, "Typed": set(), "Rank": {"rank-options"},
+           "WindowTotal": {"aggregation", "from", "to", "window-options"},
+           "Difference": {"diff-options"}, "PctDiff": {"diff-options"}}.get(kind)
+    if (own is None or set(n.attrib) - own - {"type", "ordering-type", "ordering-field"}
+            or any(c.tag not in ("order", "address") for c in n) or None in names
             or (n.get("ordering-type") == "Field") != bool(names)):
         return None
-    return TableCalc(n.get("type"), n.get("ordering-type"), tuple(dict.fromkeys(m.group(2).replace("]]", "]") for m in names)))
+    fn, window, whole = n.get("aggregation", "Sum"), (0, 0), False
+    address = [v.text or "" for v in n.findall("address/value")]
+    if kind in ("Difference", "PctDiff"):
+        if n.get("diff-options") != "Relative" or len(address) != 1 or not re.fullmatch(r"-[1-9]\d*", address[0]):
+            return None
+        window = (int(address[0]), 0)
+    elif address:
+        return None
+    if kind == "WindowTotal":
+        options = n.get("window-options", "").split(",")
+        a, b = n.get("from", ""), n.get("to", "")
+        if "IncludeCurrent" not in options or not re.fullmatch(r"-\d+|0", a) or not re.fullmatch(r"\d+", b):
+            return None
+        window, whole = (int(a), int(b)), "NullIfIncomplete" in options
+    if fn not in ("Sum", "Avg", "Min", "Max") or (fn != "Sum" and kind != "WindowTotal") or (kind == "Rank" and not n.get("rank-options")):
+        return None
+    return TableCalc(kind, n.get("ordering-type"), tuple(dict.fromkeys(m.group(2).replace("]]", "]") for m in names)),
+                     fn, window, whole, n.get("rank-options", ""))
+
+
+def top_filter(g) -> tuple[str, str] | None:
+    """(how many, formula) of a filter that keeps the largest values. None for any other form."""
+    order = g.findall("groupfilter")
+    if (g.get("end") != "top" or g.get("units") != "records" or not g.get("count") or len(order) != 1
+            or order[0].get("function") != "order" or order[0].get("direction") != "DESC" or not order[0].get("expression")):
+        return None
+    inner = order[0].findall("groupfilter")
+    if len(inner) != 1 or inner[0].get("function") != "level-members":
+        return None
+    return g.get("count"), order[0].get("expression")
 
 
 def members(g) -> list[str | None] | None:

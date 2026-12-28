@@ -110,7 +110,7 @@ def test_dax_check_catches_invented_names():
 WORKBOOK = """<workbook version="18.1"><datasources><datasource name="d" caption="D">
 <connection class="federated"/>
 <column name="[r]" datatype="real" role="measure"/>
-<column name="[c]" caption="Running" datatype="real" role="measure"><calculation class="tableau" formula="RUNNING_SUM(SUM([r]))"/></column>
+<column name="[c]" caption="Running" datatype="real" role="measure"><calculation class="tableau" formula="WINDOW_STDEV(SUM([r]))"/></column>
 </datasource></datasources><worksheets/></workbook>"""
 
 

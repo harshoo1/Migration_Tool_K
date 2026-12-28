@@ -236,18 +236,28 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
     def save(v, conv, case: str) -> bool:
         ds = next((ws.datasources for ws in wb.worksheets if ws.name == v.sheet), [])
         source = next((files[i] for i in ds if i in files), None)
-        if not v.sql or source is None:
+        if source is None:
             v.sql_problem = v.sql_problem or "the data is missing"
             return False
         try:
             def fill(sql, file):
                 return re.sub(r"\{table:([^}]*)\}", lambda m: str(file.tables[m.group(1)]), sql)
+            for test, wrong in v.must_hold:
+                if source.query(fill(test, source)) != [[True]]:
+                    v.manual(wrong)
+            if v.status == "manual":
+                v.sql_problem = v.sql_problem or "the sheet is not fully converted"
+            if v.status == "manual" or not v.sql:
+                v.sql_problem = v.sql_problem or "there is no expected-value rule for it"
+                return False
             sql = fill(v.sql, source)
             for n, (other, q) in enumerate(v.blends):
                 sql = sql.replace(f"{{blend:{n}}}", source.borrow(files[other], fill(q, files[other])))
             rows = source.query(sql)
         except Exception as e:  # the engine rejected the query: report it, keep going
             v.sql_problem = str(e).split("\n")[0][:200]
+            if v.must_hold:
+                v.manual("A condition this sheet depends on could not be tested in the data.")
             return False
         file = safe_name(v.sheet) if not case else f"cases/{safe_name(v.sheet)[:40]} {len(index)}"
         write_csv(folder / f"{file}.expected.csv", [f.label.strip() or "Text" for f in v.fields()], rows)

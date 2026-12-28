@@ -9,8 +9,8 @@ import zlib
 from dataclasses import dataclass, field
 
 from . import formula as F
-from .fields import Fields
-from .model import Issue, Workbook
+from .fields import Fields, typed_calc
+from .model import Issue, TableCalc, Workbook
 from .to_dax import ToDax, Unsupported, quote_column, quote_table
 
 DAX_TYPES = {"string": "string", "integer": "int64", "real": "double", "boolean": "boolean",
@@ -147,6 +147,12 @@ class Model:
                 rec.status = "inline"
                 rec.notes.append("Reads another data source, so it is worked out on each sheet that shows it. It is not a field of its own.")
                 self.failed[(ds, col.name)] = "it reads another data source"
+                return
+            if isinstance(tree, F.Call) and F.is_table_calc(tree):
+                typed_calc(TableCalc("Typed", ""), tree)  # raises when there is no rule
+                rec.status = "inline"
+                rec.notes.append("A table calculation, so it is worked out on each sheet that shows it. It is not a field of its own.")
+                self.failed[(ds, col.name)] = "it is a table calculation"
                 return
             if col.bin_param:
                 rec.status = "check"

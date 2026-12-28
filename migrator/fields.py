@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import lru_cache
 
 from . import formula as F
@@ -163,3 +164,27 @@ class Fields:
             if n.name in FIRST_ARG and n.args:
                 return self.type(ds, n.args[0])
         return "real"
+
+
+def typed_calc(c, tree) -> tuple:
+    """A table calculation written as a formula: (what it does, the number it works on)."""
+    def number(n):
+        if isinstance(n, F.Un) and n.op == "-":
+            return -number(n.arg)
+        if isinstance(n, F.Lit) and n.type == "integer":
+            return n.value
+        raise F.FormulaError("a table calculation whose window is not made of plain numbers")
+    if isinstance(tree, F.Call) and not any(isinstance(n, F.Call) and F.is_table_calc(n) for a in tree.args for n in F.walk(a)):
+        name, args = tree.name, tree.args
+        style = {"RANK": "Competition", "RANK_DENSE": "Dense", "RANK_MODIFIED": "ModifiedCompetition", "RANK_UNIQUE": "Unique"}.get(name)
+        if style and len(args) in (1, 2):
+            way = args[1].value.lower() if len(args) == 2 and isinstance(args[1], F.Lit) else "desc" if len(args) == 1 else ""
+            if way in ("asc", "desc"):
+                return replace(c, kind="Rank", rank=f"{style},{'Ascending' if way == 'asc' else 'Descending'}"), args[0]
+        if name == "RUNNING_SUM" and len(args) == 1:
+            return replace(c, kind="CumTotal"), args[0]
+        if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX") and len(args) == 3:
+            a, z = number(args[1]), number(args[2])
+            if a <= 0 <= z:
+                return replace(c, kind="WindowTotal", fn=name[7:].title(), window=(a, z)), args[0]
+    raise F.FormulaError("a table calculation formula with no rule")

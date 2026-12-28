@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from . import formula as F
 from . import links
 from .data import quote
+from .fields import typed_calc
 from .model import Instance, TextRun, Worksheet
 from .semantic import DATE_PARTS, DATE_TRUNCS, Model, fixed_bin
 from .to_dax import ToDax, Unsupported, quote_column, quote_table
@@ -77,6 +78,7 @@ class Visual:
     gradient_reversed: bool = False
     filled: bool = False  # a map that colours areas instead of drawing dots
     blends: list = field(default_factory=list)  # (data source, SQL) whose answers the expected numbers join
+    must_hold: list = field(default_factory=list)  # (SQL that must be true in the data, what is wrong otherwise)
     sql: str | None = None
     sql_problem: str | None = None
 
@@ -380,38 +382,137 @@ class SheetConverter:
         return self.ws.names.get(i)
 
     def quick_calc(self, i: Instance) -> Field:
-        """Percent of total, or a running total."""
+        """Percent of total, running total, moving calculation, difference or rank."""
         c = i.calc
         if c is None:
-            raise Unsupported("a table calculation other than percent of total or running total")
+            raise Unsupported("this kind of table calculation, or a setting on it")
         if self.many:
             raise Unsupported("a table calculation over related tables")
-        base = self.field(replace(i, table_calc=False, calc=None))
+        if c.kind == "Typed":
+            c, node = typed_calc(c, self.m.fields.tree(i.ds, i.column))
+            col = self.m.fields.column(i.ds, i.column)
+            bad = self.m.blocked(i.ds, node)
+            if bad or self.m.fields.blends(i.ds, node):
+                raise Unsupported(f"[{col.caption}] uses a field that could not be converted")
+            base = self.gated(node, f"Number behind {col.caption}", col.caption, self.m.fields.type(i.ds, node), None, i.column)
+            adds, title = isinstance(node, F.Call) and node.name in ("SUM", "COUNT"), col.caption
+        else:
+            base = self.field(replace(i, table_calc=False, calc=None))
+            adds, title = i.derivation in ("Sum", "Count"), None
         if base is None:
             raise Unsupported("its number could not be converted")
         along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
         if None in along + rest:
             raise Unsupported("a table calculation over a field that was not converted")
+        fmt, b = self.m.fields.column(self.ds, i.column).fmt, base.ref
         if c.kind == "PctTotal":
             clear = ", ".join(f"ALLSELECTED({f.ref})" for f in along)
-            dax = f"DIVIDE({base.ref}, CALCULATE({base.ref}, {clear}))"
+            dax = f"DIVIDE({b}, CALCULATE({b}, {clear}))"
             name, fmt = f"Percent of total {base.label}", "p0.00%"
+        elif c.kind == "Rank":
+            dax, name, fmt = self.rank_dax(c, b, along), f"Rank of {base.label}", None
         else:
-            d, col = along[0], self.m.fields.column(self.ds, along[0].column)
-            if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime") or col.aliases:
-                raise Unsupported("a running total along text or along several fields, because the order can differ")
-            if self.ws.sorted or col.sorted:
-                raise Unsupported("a running total on a sheet with its own sort order")
-            if i.derivation not in ("Sum", "Count"):
-                raise Unsupported("a running total of something other than a sum or count")
-            dax = (f"VAR _last = MAX({d.ref})\nRETURN\n    IF(NOT ISBLANK({base.ref}), "
-                   f"CALCULATE({base.ref}, FILTER(ALLSELECTED({d.ref}), {d.ref} <= _last)))")
-            name, fmt = f"Running total {base.label}", self.m.fields.column(self.ds, i.column).fmt
-        key = ("quick", c.kind, base.name, tuple(f.ref for f in along))
+            d = along[0]
+            self.one_order(along)
+            if c.kind == "CumTotal":
+                if not adds:
+                    raise Unsupported("a running total of something other than a sum or count")
+                dax = (f"VAR _last = MAX({d.ref})\nRETURN\n    IF(NOT ISBLANK({b}), "
+                       f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {d.ref} <= _last)))")
+                name = f"Running total {base.label}"
+            else:
+                if self.gates:
+                    raise Unsupported("a moving calculation on a sheet filtered by a parameter")
+                self.no_gaps(base, d, rest, nulls=c.kind != "WindowTotal")
+                table = quote_table(base.table)
+                steps = (f"VAR _now = MAX({d.ref})\n"
+                         f"VAR _axis = FILTER(ALLSELECTED({d.ref}), NOT ISEMPTY(CALCULATETABLE({table})))\n")
+                if c.kind == "WindowTotal":
+                    size = c.window[1] - c.window[0] + 1
+                    steps += f"VAR _window = TOPN({1 - c.window[0]}, FILTER(_axis, {d.ref} <= _now), {d.ref}, DESC)\n"
+                    if c.window[1]:
+                        steps += (f"VAR _after = TOPN({c.window[1]}, FILTER(_axis, {d.ref} > _now), {d.ref}, ASC)\n"
+                                  "VAR _rows = UNION(_window, _after)\n")
+                    rows = "_rows" if c.window[1] else "_window"
+                    x = {"Sum": "SUMX", "Avg": "AVERAGEX", "Min": "MINX", "Max": "MAXX"}[c.fn]
+                    test = f"ISEMPTY({table})" + (f" || COUNTROWS({rows}) < {size}" if c.whole else "")
+                    dax = f"{steps}RETURN\n    IF({test}, BLANK(), {x}({rows}, {b}))"
+                    name = f"Moving {c.fn.lower()} {base.label}"
+                else:
+                    back = -c.window[0]
+                    steps += (f"VAR _past = TOPN({back}, FILTER(_axis, {d.ref} < _now), {d.ref}, DESC)\n"
+                              f"VAR _then = IF(COUNTROWS(_past) = {back}, CALCULATE({b}, TOPN(1, _past, {d.ref}, ASC)))\n"
+                              f"VAR _change = IF(ISBLANK({b}) || ISBLANK(_then), BLANK(), {b} - _then)\n")
+                    dax = steps + "RETURN\n    " + ("_change" if c.kind == "Difference" else "DIVIDE(_change, ABS(_then))")
+                    name = f"{'Difference' if c.kind == 'Difference' else 'Percent difference'} {base.label}"
+                    fmt = "p0.00%" if c.kind == "PctDiff" else fmt
+        spec = (c.kind, tuple(f.ref for f in along), tuple(f.ref for f in rest), c)
+        key = ("quick", replace(c, along=(), direction=""), base.name, spec[1], title)
         if key not in self.m.by_key:
-            self.m.add_measure(self.ds, key, name, dax, fmt, base.table)
-        spec = (c.kind, tuple(f.ref for f in along), tuple(f.ref for f in rest))
-        return Field(base.table, self.m.by_key[key], True, name, "real", i.column, base.sql, base.homes, calc=spec)
+            self.m.add_measure(self.ds, key, title or name, dax, fmt, base.table)
+        return Field(base.table, self.m.by_key[key], True, title or name, "real", i.column, base.sql, base.homes, calc=spec)
+
+    def one_order(self, along: list[Field]) -> None:
+        """A calculation that goes from row to row needs one field with an order both tools share."""
+        d, col = along[0], self.m.fields.column(self.ds, along[0].column)
+        if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime") or col.aliases:
+            raise Unsupported("a running or moving calculation along text or along several fields, because the order can differ")
+        if self.ws.sorted or col.sorted:
+            raise Unsupported("a running or moving calculation on a sheet with its own sort order")
+
+    def rank_dax(self, c, b: str, along: list[Field]) -> str:
+        """Count the values that come before this one. Empty values get no rank, as in Tableau."""
+        style, direction = c.rank.split(",")
+        sign = ">" if direction == "Descending" else "<"
+        rows = f"ALLSELECTED({along[0].ref})" if len(along) == 1 else f"CROSSJOIN({', '.join(f'ALLSELECTED({f.ref})' for f in along)})"
+
+        def before(test):
+            return f"FILTER({rows}, NOT ISBLANK({b}) && {b} {test} _v)"
+        if style == "Dense":
+            count = f'COUNTROWS(DISTINCT(SELECTCOLUMNS({before(sign)}, "v", {b}))) + 1'
+        else:
+            count = f"COUNTROWS({before(sign + '=')})" if style == "ModifiedCompetition" else f"COUNTROWS({before(sign)}) + 1"
+        return f"VAR _v = {b}\nRETURN\n    IF(ISBLANK(_v), BLANK(), {count})"
+
+    def no_gaps(self, base: Field, d: Field, rest: list[Field], nulls: bool) -> None:
+        """Tableau can fill gaps in a table before it counts rows back. Refuse a sheet with gaps instead of guessing."""
+        if base.sql is None or d.sql is None or any(f.sql is None for f in rest) or None in self.where:
+            raise Unsupported("a moving calculation whose rows could not be counted")
+        dims = [d, *rest]
+        cells = (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql} AS v FROM {{table:}}"
+                 f"{' WHERE ' + ' AND '.join(self.where) if self.where else ''} GROUP BY {', '.join(str(n + 1) for n in range(len(dims)))}) AS c")
+        self.v.must_hold.append((f"SELECT count(k0) = count(*) FROM {cells}", "A moving calculation runs over an empty date or number."))
+        if rest:
+            others = ", ".join(f"k{n}" for n in range(1, len(dims)))
+            self.v.must_hold.append((
+                f"SELECT (SELECT count(*) FROM {cells}) = (SELECT count(distinct k0) FROM {cells}) * (SELECT count(*) FROM (SELECT DISTINCT {others} FROM {cells}) AS o)",
+                "A moving calculation runs over a table with missing cells, which Tableau may fill."))
+        if nulls:
+            self.v.must_hold.append((f"SELECT count(v) = count(*) FROM {cells}", "A difference is taken from an empty number."))
+        how = next((i.derivation for i in self.runs_along_shown(d)), "None")
+        months = "extract(year from k0) * 12 + extract(month from k0)"
+        step = {"Year": "k0", "Quarter": "k0", "Month": "k0", "Day": "k0", "Year-Trunc": "extract(year from k0)",
+                "Quarter-Trunc": "extract(year from k0) * 4 + extract(quarter from k0)", "Month-Trunc": months,
+                "Day-Trunc": "cast(k0 as date) - DATE '1900-01-01'",
+                "None": "k0 - DATE '1900-01-01'" if d.kind == "date" else None if d.kind != "datetime" else ""}.get(how, "")
+        if step == "":
+            raise Unsupported("a moving calculation along weeks or times")
+        if step:
+            self.v.must_hold.append((f"SELECT coalesce(count(distinct {step}) = max({step}) - min({step}) + 1, true) FROM {cells}",
+                                     "A moving calculation runs over dates with gaps, which Tableau may fill."))
+
+    def runs_along_shown(self, f: Field) -> list[Instance]:
+        return [i for i in self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]
+                if not i.special and i.ds == self.ds and i.column == f.column and not self.is_measure(i)
+                and self.field(i).ref == f.ref]
+
+    def unique_ranks(self, sql: str) -> None:
+        """A rank without ties is only certain when no two numbers are equal."""
+        for n, f in enumerate(self.v.fields()):
+            if f.calc and f.calc[3].rank.startswith("Unique"):
+                part = [f"c{k}" for k, d in enumerate(self.v.fields()) if d.ref in f.calc[2]]
+                self.v.must_hold.append((f"SELECT count(*) = 0 FROM (SELECT c{n} FROM ({sql}) AS r WHERE c{n} IS NOT NULL GROUP BY {', '.join(part + [f'c{n}'])} HAVING count(*) > 1) AS t",
+                                         "A rank has ties, and Tableau does not say which comes first."))
 
     def calcs_fit(self) -> None:
         """A table calculation is right only if the visual shows exactly the fields it was built for."""
@@ -477,6 +578,8 @@ class SheetConverter:
         col = self.m.fields.column(i.ds, i.column)
         if i.table_calc:
             raise Unsupported(f"a table calculation on [{col.caption}]")
+        if f.kind == "top":
+            return self.top(f, col)
         node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
         if self.is_measure(i):
             raise Unsupported(f"a filter on the total of [{col.caption}]")
@@ -493,6 +596,73 @@ class SheetConverter:
         if i.derivation == "None":
             target = Field(target.table, raw, False, target.label, col.datatype, i.column)
         self.v.filters.append(VisualFilter(target, f.kind, f.values, f.low, f.high))
+
+    def top(self, f, col) -> None:
+        """Keep the N values with the largest total.
+
+        Tableau picks them before it applies the sheet's other filters, so the
+        place of each value is worked out over the whole table.
+        """
+        i = f.field
+        count, expression = f.top
+        param = FIELD.search(count)
+        others = [x for x in self.ws.filters if x is not f and (x.context or x.kind == "top")]
+        if self.many or i.derivation != "None" or self.joins:
+            raise Unsupported("a top filter over related tables, blends or date parts")
+        if others or f.context:
+            raise Unsupported("a top filter together with a context filter or another top filter")
+        node = F.parse(expression)
+        if (self.m.fields.uses_param(i.ds, i.column) or self.m.fields.node_uses_param(self.ds, node)
+                or self.m.blocked(self.ds, node) or self.m.blocked(self.ds, F.Ref(i.column))
+                or not self.m.fields.node_is_agg(self.ds, node) or any(isinstance(n, F.Lod) for n in self.whole(node))):
+            raise Unsupported(f"the order of the top filter on [{col.caption}]")
+        if param:
+            p = self.m.wb.parameters.get(bare("[" + param.group(2) + "]"))
+            if param.group(1) != "Parameters" or p is None or p.datatype != "integer":
+                raise Unsupported(f"the size of the top filter on [{col.caption}]")
+            size = F.Ref(p.name, "Parameters")
+        elif count.isdigit() and int(count):
+            size = F.Lit(int(count), "integer")
+        else:
+            raise Unsupported(f"the size of the top filter on [{col.caption}]")
+        table = quote_table(self.m.names.table(self.ds))
+        raw = quote_column(self.m.names.columns[(i.ds, i.column)])
+        key = ("top", self.ds, i.column, node)
+        if key not in self.m.by_key:
+            t = ToDax(self.m.fields, self.m.names, self.ds)
+
+            def total(value):
+                return f"CALCULATE({t.agg(node)}, ALL({table}), TREATAS({{{value}}}, {table}{raw}))"
+            dax = (f"VAR _own = {table}{raw}\nVAR _total = {total('_own')}\nRETURN\n    IF(ISBLANK(_total), BLANK(), "
+                   f"COUNTROWS(FILTER(ALL({table}{raw}), VAR _other = {table}{raw} RETURN {total('_other')} > _total)) + 1)")
+            self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds), f"Place of {col.caption} by {expression}".replace("[", "").replace("]", ""))
+            self.m.add_column(self.m.names.table(self.ds), self.m.by_key[key], t.wrap(dax), "integer")
+        own, total_sql = self.sql(F.Ref(i.column)), self.sql(node)
+        if own is None or total_sql is None:
+            raise Unsupported(f"the top filter on [{col.caption}], because ties could not be looked for")
+        places = (f"(SELECT {own} AS m, CASE WHEN {total_sql} IS NOT NULL THEN rank() OVER (ORDER BY {total_sql} DESC NULLS LAST) END AS place "
+                  "FROM {table:} GROUP BY 1) AS places")
+        place = F.Given(f"{table}{quote_column(self.m.by_key[key])}", f"(SELECT place FROM {places} WHERE m IS NOT DISTINCT FROM {own})", "integer")
+        test = F.Bin("<=", place, size)
+        n = self.sql(size)
+        self.v.must_hold.append((f"SELECT count(*) = least({n}, (SELECT count(place) FROM {places})) FROM {places} WHERE place <= {n}",
+                                 f"The top filter on [{col.caption}] has a tie for the last place, and Tableau does not say which one it keeps."))
+        self.v.must_hold.append((f"SELECT count(*) = 0 FROM {places} WHERE place <= {n} AND m IS NULL",
+                                 f"The top filter on [{col.caption}] would keep the empty value."))
+        self.where.append(self.sql(test))
+        self.filter_homes.append(("", True))
+        if param:
+            self.gates.append(test)
+        else:
+            field_ = Field(self.m.names.table(self.ds), self.m.by_key[key], False, f"Place of {col.caption}", "integer", i.column)
+            self.v.filters.append(VisualFilter(field_, "range", low="1", high=count))
+
+    def whole(self, node):
+        """Every part of a formula, following the formulas it uses."""
+        for n in F.walk(node):
+            yield n
+            if isinstance(n, F.Ref) and not self.m.fields.is_param(n) and self.m.fields.tree(self.ds, n.name) is not None:
+                yield from self.whole(self.m.fields.tree(self.ds, n.name))
 
     # ---- layout ------------------------------------------------------------------
 
@@ -909,6 +1079,7 @@ class SheetConverter:
             return
         if any(f.calc for f in fields):
             v.sql = self.calc_sql(fields)
+            self.unique_ranks(v.sql)
             return
         select = ", ".join(f"{f.sql} AS c{n}" for n, f in enumerate(fields))
         groups = [str(n + 1) for n, f in enumerate(fields) if not f.measure]
@@ -930,17 +1101,34 @@ class SheetConverter:
         for n, f in enumerate(fields):
             value = f"b.c{n}"
             if f.calc:
-                kind, along, rest = f.calc
+                kind, along, rest, c = f.calc
                 part = [(k, d) for k, d in dims if d.ref in rest]
                 if kind == "PctTotal":
                     on = " AND ".join(f"b.c{k} IS NOT DISTINCT FROM t{n}.c{k}" for k, _ in part) or "TRUE"
                     source += f" LEFT JOIN {totals(part, [(n, f)])} AS t{n} ON {on}"
                     value = f"cast({value} as double precision) / nullif(t{n}.c{n}, 0)"
                 else:
-                    order = next(k for k, d in dims if d.ref in along)
                     restart = f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)} " if part else ""
-                    value = (f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({restart}ORDER BY b.c{order} "
-                             "NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END")
+                    order = next(k for k, d in dims if d.ref in along)
+                    over = f"{restart}ORDER BY b.c{order} NULLS FIRST"
+                    if kind == "CumTotal":
+                        value = f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({over} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END"
+                    elif kind == "WindowTotal":
+                        a, z = c.window
+                        rows = f"OVER ({over} ROWS BETWEEN {-a} PRECEDING AND {z} FOLLOWING)"
+                        value = f"{c.fn.lower()}(cast({value} as double precision)) {rows}"
+                        if c.whole:
+                            value = f"CASE WHEN count(*) {rows} = {z - a + 1} THEN {value} END"
+                    elif kind in ("Difference", "PctDiff"):
+                        then = f"lag({value}, {-c.window[0]}) OVER ({over})"
+                        value = f"({value} - {then})"
+                        if kind == "PctDiff":
+                            value = f"(cast({value} as double precision) / nullif(abs({then}), 0))"
+                    else:
+                        style, direction = c.rank.split(",")
+                        over = f"OVER ({restart}ORDER BY {value} {'DESC' if direction == 'Descending' else 'ASC'} NULLS LAST"
+                        place = {"Dense": f"dense_rank() {over})", "ModifiedCompetition": f"count({value}) {over} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"}.get(style, f"rank() {over})")
+                        value = f"CASE WHEN {value} IS NOT NULL THEN {place} END"
             out.append(f"{value} AS c{n}")
         order = f" ORDER BY {', '.join(str(n + 1) for n, _ in dims)}" if dims else ""
         return f"SELECT {', '.join(out)} FROM {source}{order}"
