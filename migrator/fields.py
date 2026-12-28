@@ -1,0 +1,130 @@
+"""Look up fields and work out what kind of formula each one is."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from . import formula as F
+from .model import Column, Workbook
+
+NUMERIC = {"integer", "real"}
+STRING_FUNCS = {"LEFT", "RIGHT", "MID", "UPPER", "LOWER", "TRIM", "LTRIM", "RTRIM", "REPLACE",
+                "SPLIT", "STR", "CHAR", "SPACE", "DATENAME", "PROPER", "REGEXP_EXTRACT",
+                "REGEXP_REPLACE", "USERNAME", "FULLNAME"}
+INT_FUNCS = {"LEN", "FIND", "FINDNTH", "ASCII", "COUNT", "COUNTD", "YEAR", "MONTH", "DAY",
+             "QUARTER", "WEEK", "DATEPART", "DATEDIFF", "INT", "SIGN", "DIV", "INDEX", "SIZE",
+             "FIRST", "LAST", "RANK", "CEILING", "FLOOR"}
+BOOL_FUNCS = {"CONTAINS", "STARTSWITH", "ENDSWITH", "ISNULL", "ISDATE", "REGEXP_MATCH", "ISMEMBEROF"}
+FIRST_ARG = {"SUM", "MIN", "MAX", "ATTR", "ABS", "ZN", "IFNULL", "LOOKUP", "TOTAL", "ROUND",
+             "MEDIAN", "PERCENTILE", "SQUARE"}
+
+
+class Fields:
+    """Answers questions about columns, following references between formulas."""
+
+    def __init__(self, wb: Workbook):
+        self.wb = wb
+        self.tree = lru_cache(None)(self._tree)
+        self.uses_param = lru_cache(None)(self._uses_param)
+        self.is_agg = lru_cache(None)(self._is_agg)
+
+    def column(self, ds: str, name: str) -> Column:
+        col = self.wb.datasources[ds].columns.get(name)
+        if col is None:
+            raise F.FormulaError(f"field [{name}] is missing from the workbook")
+        return col
+
+    def _tree(self, ds: str, name: str):
+        """Parsed formula of a calculated field, or None for a data column."""
+        col = self.column(ds, name)
+        if not col.is_calc:
+            return None
+        if col.calc_class == "tableau":
+            return F.parse(col.formula or "")
+        if col.calc_class == "categorical-bin":
+            src = F.Ref(col.group_source)
+            return F.If(tuple(
+                (F.In(src, tuple(F.Lit(v, "string") for v in values)), F.Lit(label, "string"))
+                for label, values in col.groups), src)
+        if col.calc_class == "bin" and col.bin_size:
+            x, size = F.parse(col.formula), F.Lit(float(col.bin_size), "real")
+            peg = F.Lit(float(col.bin_peg or 0), "real")
+            step = F.Call("FLOOR", (F.Bin("/", F.Bin("-", x, peg), size),))
+            return F.Bin("+", F.Bin("*", step, size), peg)
+        raise F.FormulaError(f"'{col.calc_class}' fields are not supported yet")
+
+    def is_param(self, ref: F.Ref) -> bool:
+        return ref.ds == "Parameters"
+
+    def _refs(self, ds: str, node):
+        for n in F.walk(node):
+            if isinstance(n, F.Ref):
+                if n.ds not in (None, ds, "Parameters"):
+                    raise F.FormulaError("the formula mixes two data sources (a blend)")
+                yield n
+
+    def node_uses_param(self, ds: str, node) -> bool:
+        return any(self.is_param(r) or self.uses_param(ds, r.name) for r in self._refs(ds, node))
+
+    def _uses_param(self, ds: str, name: str) -> bool:
+        t = self.tree(ds, name)
+        return t is not None and self.node_uses_param(ds, t)
+
+    def node_is_agg(self, ds: str, node) -> bool:
+        if isinstance(node, F.Lod):
+            return False
+        if isinstance(node, F.Call) and (F.is_aggregate(node) or F.is_table_calc(node)):
+            return True
+        if isinstance(node, F.Ref):
+            return not self.is_param(node) and self.is_agg(ds, node.name)
+        return any(self.node_is_agg(ds, c) for c in F.children(node))
+
+    def _is_agg(self, ds: str, name: str) -> bool:
+        t = self.tree(ds, name)
+        return t is not None and self.node_is_agg(ds, t)
+
+    def type(self, ds: str, n) -> str:
+        if isinstance(n, F.Lit):
+            return n.type
+        if isinstance(n, F.Ref):
+            if self.is_param(n):
+                return self.wb.parameters[n.name].datatype
+            return self.column(ds, n.name).datatype
+        if isinstance(n, F.Un):
+            return "boolean" if n.op == "NOT" else self.type(ds, n.arg)
+        if isinstance(n, F.In):
+            return "boolean"
+        if isinstance(n, F.Lod):
+            return self.type(ds, n.expr)
+        if isinstance(n, F.If):
+            kinds = [self.type(ds, v) for _, v in n.branches]
+            if n.other is not None:
+                kinds.append(self.type(ds, n.other))
+            kinds = [k for k in kinds if k != "null"] or ["null"]
+            return "real" if set(kinds) == NUMERIC else kinds[0]
+        if isinstance(n, F.Bin):
+            if n.op in ("AND", "OR", "=", "!=", "<", "<=", ">", ">="):
+                return "boolean"
+            a, b = self.type(ds, n.left), self.type(ds, n.right)
+            if "string" in (a, b):
+                return "string"
+            for d in ("datetime", "date"):
+                if d in (a, b):
+                    return "real" if n.op == "-" and a[:4] == b[:4] else d
+            return "integer" if a == b == "integer" and n.op in "+-*%" else "real"
+        if isinstance(n, F.Call):
+            if n.name in STRING_FUNCS:
+                return "string"
+            if n.name in BOOL_FUNCS:
+                return "boolean"
+            if n.name in INT_FUNCS:
+                return "integer"
+            if n.name in ("DATE", "TODAY", "MAKEDATE"):
+                return "date"
+            if n.name in ("DATETIME", "NOW", "DATEPARSE", "DATEADD", "DATETRUNC", "MAKEDATETIME"):
+                return "datetime"
+            if n.name == "IIF":
+                return self.type(ds, n.args[1])
+            if n.name in FIRST_ARG and n.args:
+                return self.type(ds, n.args[0])
+        return "real"

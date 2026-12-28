@@ -1,0 +1,109 @@
+"""Translate a parsed Tableau formula into Hyper SQL.
+
+Tableau answers extract-based sheets by running SQL on Hyper. Doing the same
+gives expected numbers that do not depend on the DAX conversion in any way.
+"""
+
+from __future__ import annotations
+
+from . import formula as F
+from .data import quote
+from .fields import Fields
+from .to_dax import Unsupported
+
+SIMPLE = {
+    "ABS": "abs({0})", "SQRT": "sqrt({0})", "SQUARE": "power({0}, 2)", "POWER": "power({0}, {1})",
+    "EXP": "exp({0})", "LN": "ln({0})", "SIGN": "sign({0})", "CEILING": "ceil({0})", "FLOOR": "floor({0})",
+    "INT": "trunc({0})", "FLOAT": "cast({0} as double precision)",
+    "LEN": "length({0})", "UPPER": "upper({0})", "LOWER": "lower({0})", "TRIM": "trim({0})",
+    "LTRIM": "ltrim({0})", "RTRIM": "rtrim({0})", "LEFT": "left({0}, {1})", "RIGHT": "right({0}, {1})",
+    "REPLACE": "replace({0}, {1}, {2})", "SPLIT": "split_part({0}, {1}, {2})",
+    "CONTAINS": "(strpos({0}, {1}) > 0)", "FIND": "strpos({0}, {1})",
+    "STARTSWITH": "(left({0}, length({1})) = {1})", "ENDSWITH": "(right({0}, length({1})) = {1})",
+    "ISNULL": "({0} IS NULL)", "IFNULL": "coalesce({0}, {1})", "ZN": "coalesce({0}, 0)",
+    "STR": "cast({0} as text)", "DATE": "cast({0} as date)", "DATETIME": "cast({0} as timestamp)",
+    "YEAR": "extract(year from {0})", "MONTH": "extract(month from {0})", "DAY": "extract(day from {0})",
+    "QUARTER": "extract(quarter from {0})",
+    "IIF": "(CASE WHEN {0} THEN {1} WHEN NOT ({0}) THEN {2} END)",
+}
+AGG = {"SUM": "sum", "AVG": "avg", "MIN": "min", "MAX": "max", "COUNT": "count", "STDEV": "stddev_samp",
+       "STDEVP": "stddev_pop", "VAR": "var_samp", "VARP": "var_pop"}
+
+
+class ToSql:
+    def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None):
+        self.f, self.ds = fields, ds
+        self.params = params or {}
+
+    def text(self, v: str) -> str:
+        return "'" + v.replace("'", "''") + "'"
+
+    def sql(self, n) -> str:
+        s = self.sql
+        if isinstance(n, F.Lit):
+            if n.type == "string":
+                return self.text(n.value.replace("\r\n", "\n"))
+            if n.type == "boolean":
+                return "TRUE" if n.value else "FALSE"
+            if n.type == "null":
+                return "NULL"
+            if n.type == "date":
+                return "DATE '{:04d}-{:02d}-{:02d}'".format(*n.value[:3])
+            if n.type == "datetime":
+                return "TIMESTAMP '{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}'".format(*n.value)
+            return repr(n.value) if n.type == "integer" else f"cast({n.value!r} as double precision)"
+        if isinstance(n, F.Ref):
+            if self.f.is_param(n):
+                p = self.f.wb.parameters[n.name]
+                v = self.params.get(n.name, p.value)
+                return self.text(v) if p.datatype == "string" else s(F.parse(v))
+            col = self.f.column(self.ds, n.name)
+            if col.is_calc:
+                return "(" + s(self.f.tree(self.ds, n.name)) + ")"
+            return quote(col.remote or col.name)
+        if isinstance(n, F.Un):
+            return f"(NOT {s(n.arg)})" if n.op == "NOT" else f"(-{s(n.arg)})"
+        if isinstance(n, F.Bin):
+            a, b = s(n.left), s(n.right)
+            if n.op == "+" and self.f.type(self.ds, n) == "string":
+                return f"({a} || {b})"
+            if n.op == "/":
+                return f"(cast({a} as double precision) / nullif({b}, 0))"
+            if n.op == "^":
+                return f"power({a}, {b})"
+            return f"({a} {'<>' if n.op == '!=' else n.op} {b})"
+        if isinstance(n, F.In):
+            return f"({s(n.arg)} IN ({', '.join(s(v) for v in n.values)}))"
+        if isinstance(n, F.If):
+            arms = " ".join(f"WHEN {s(c)} THEN {s(v)}" for c, v in n.branches)
+            other = f" ELSE {s(n.other)}" if n.other is not None else ""
+            return f"(CASE {arms}{other} END)"
+        if isinstance(n, F.Call):
+            return self.call(n)
+        raise Unsupported("no expected value for level-of-detail expressions yet")
+
+    def call(self, n: F.Call) -> str:
+        s, a = self.sql, n.args
+        if F.is_aggregate(n):
+            if n.name == "COUNTD":
+                return f"count(distinct {s(a[0])})"
+            if n.name == "ATTR":
+                x = s(a[0])
+                many = "'*'" if self.f.type(self.ds, a[0]) == "string" else "NULL"
+                return f"(CASE WHEN min({x}) = max({x}) THEN min({x}) WHEN min({x}) IS NULL THEN NULL ELSE {many} END)"
+            if n.name == "MEDIAN":
+                return f"percentile_cont(0.5) within group (order by {s(a[0])})"
+            if n.name in AGG:
+                return f"{AGG[n.name]}({s(a[0])})"
+        if n.name in SIMPLE and not (n.name in ("FIND", "SPLIT", "IIF") and len(a) != SIMPLE[n.name].count("{") and n.name != "IIF"):
+            return SIMPLE[n.name].format(*(s(x) for x in a))
+        if n.name == "ROUND":
+            return f"round(cast({s(a[0])} as double precision), {s(a[1]) if len(a) > 1 else 0})"
+        if n.name in ("DATEPART", "DATETRUNC") and isinstance(a[0], F.Lit) and a[0].value in ("year", "quarter", "month", "day"):
+            if n.name == "DATEPART":
+                return f"extract({a[0].value} from {s(a[1])})"
+            return f"date_trunc('{a[0].value}', cast({s(a[1])} as timestamp))"
+        if n.name == "DATEPARSE" and isinstance(a[0], F.Lit):
+            fmt = a[0].value.replace("yyyy", "YYYY").replace("dd", "DD")
+            return f"to_timestamp({s(a[1])}, {self.text(fmt)})"
+        raise Unsupported(f"no expected value for {n.name} yet")
