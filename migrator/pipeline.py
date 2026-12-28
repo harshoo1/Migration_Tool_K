@@ -230,7 +230,7 @@ def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> list:
 
 def expected_numbers(visuals, queries, wb, files, folder: Path, model, emit) -> dict[str, int]:
     """Ask Tableau's own engine for each sheet's numbers and save them."""
-    done = {}
+    done, index = {}, []
     for v in visuals.values():
         ds = next((ws.datasources for ws in wb.worksheets if ws.name == v.sheet), [])
         source = next((f for i, f in files.items() if i in ds), None)
@@ -246,6 +246,10 @@ def expected_numbers(visuals, queries, wb, files, folder: Path, model, emit) -> 
         write_csv(folder / f"{file}.expected.csv", [f.label.strip() or "Text" for f in v.fields()], rows)
         (folder / f"{file}.dax").write_text(queries[v.sheet], encoding="utf-8")
         done[v.sheet] = len(rows)
+        index.append({"id": f"sheet{len(index)}", "sheet": v.sheet, "file": file,
+                      "columns": [{"label": f.label, "measure": f.measure} for f in v.fields()],
+                      "row_shown": any(f.kind == "true" for f in v.filters)})
+    dump(folder / "_index.json", index)
     emit(message=f"Expected numbers saved for {len(done)} of {len(visuals)} sheets")
     return done
 

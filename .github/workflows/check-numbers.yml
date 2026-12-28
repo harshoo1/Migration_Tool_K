@@ -1,0 +1,65 @@
+# Converts the sample and compares its numbers with Tableau's on Microsoft
+# Analysis Services, which runs the same formula language (DAX) as Power BI.
+name: Check numbers
+on:
+  push:
+    paths: ["migrator/**", "sample_dashboards/**", "requirements.txt", ".github/workflows/check-numbers.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  numbers:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Convert the sample
+        run: |
+          python -m pip install -q -r requirements.txt
+          python -m migrator run sample_dashboards --out out --no-claude
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $result = (Get-ChildItem out -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
+          "RESULT=$result" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          python -m migrator.verify prepare "$result" work
+      - name: Install Analysis Services (Developer edition, tests only)
+        timeout-minutes: 25
+        run: |
+          choco install sql-server-2022 -y --no-progress --params "'/FEATURES=AS /ASSERVERMODE=TABULAR /INSTANCENAME=CHECK /ASSYSADMINACCOUNTS=BUILTIN\Administrators'"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $file = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter msmdsrv.port.txt | Select-Object -First 1
+          $port = (Get-Content $file.FullName -Raw) -replace '\D', ''
+          "SERVER=localhost:$port" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Load the model and run every query
+        run: |
+          if (-not (Get-Module -ListAvailable SqlServer)) { Install-Module SqlServer -Force -Scope CurrentUser -AllowClobber }
+          Import-Module SqlServer
+          foreach ($step in 'load', 'refresh') {
+            $answer = Invoke-ASCmd -Server $env:SERVER -InputFile "work/$step.json"
+            $answer | Out-File "work/$step.xml" -Encoding utf8
+            if ($answer -match '<Error ') { $answer.Substring(0, [Math]::Min(6000, $answer.Length)); exit 1 }
+          }
+          foreach ($q in Get-ChildItem work/queries/*.dax) {
+            try { $a = Invoke-ASCmd -Server $env:SERVER -Database MigrationCheck -Query (Get-Content $q -Raw -Encoding utf8) }
+            catch { $a = "$_" }
+            [IO.File]::WriteAllText("$PWD/work/answers/$($q.BaseName).xml", $a)
+          }
+      - name: Compare with Tableau's numbers
+        run: |
+          python -m migrator.verify compare "$env:RESULT" work
+          $code = $LASTEXITCODE
+          Get-Content work/NUMBERS_CHECK.md -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: numbers-check
+          path: |
+            work
+            out/*/checks
+            out/*/MIGRATION_REPORT.md
