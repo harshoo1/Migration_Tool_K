@@ -33,7 +33,7 @@ jobs:
       - name: Install Analysis Services (Developer edition, tests only)
         timeout-minutes: 25
         run: |
-          choco install sql-server-2022 -y --no-progress --params "'/FEATURES=AS /ASSERVERMODE=TABULAR /INSTANCENAME=CHECK /ASSYSADMINACCOUNTS=BUILTIN\Administrators'" 2>&1 | Tee-Object work/install.txt
+          choco install sql-server-2022 -y --no-progress --params "'/FEATURES=AS /ASSERVERMODE=TABULAR /INSTANCENAME=NUMBERS /ASSYSADMINACCOUNTS=BUILTIN\Administrators'" 2>&1 | Tee-Object work/install.txt
           $code = $LASTEXITCODE
           if ($code) {
             Get-ChildItem 'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log' -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content | Add-Content work/install.txt
