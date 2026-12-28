@@ -224,3 +224,10 @@ __marimo__/
 
 # Migration results
 /output/
+
+# Workbooks stay on your computer: this repository is public and they are often someone else's work.
+# Only the Urban Audit sample is shared. Ask the project owner before adding another one.
+/sample_dashboards/*
+!/sample_dashboards/Tableau_samples/
+/sample_dashboards/Tableau_samples/*
+!/sample_dashboards/Tableau_samples/Urban Audit city factsheets for 2019 Urban Adaptation Map Viewer.twbx

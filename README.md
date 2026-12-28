@@ -17,15 +17,19 @@ Without the window:
 
 ## Read more
 
-- [System design](docs/DESIGN.md): how it works, what is not converted yet, phases
+- [Status](docs/STATUS.md): what works, what is proven, what is not
+- [Tasks](docs/TASKS.md): what to do next
+- [Contributing](CONTRIBUTING.md): set up, take a task, checks
+- [System design](docs/DESIGN.md): how it works and what is not converted yet
+- [Plan](docs/PLAN.md) and [decisions](docs/DECISIONS.md)
 - `.claude/skills/`: conversion guidance used by the tool and by Claude Code
 
 ## Test
 
 ```bash
-.venv/bin/python -m pip install pytest && .venv/bin/python -m pytest
+.venv/bin/python -m pip install -r requirements-dev.txt && .venv/bin/python -m pytest
 ```
 
-Tests that need a workbook use the first `.twbx` in `sample_dashboards/` and are skipped if there is none.
+Tests that need a real workbook use the Urban Audit sample in `sample_dashboards/`.
 
 `migrator/schemas` holds Microsoft's published Power BI file schemas (MIT licence).

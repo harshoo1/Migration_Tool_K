@@ -1,0 +1,40 @@
+# Decisions and lessons
+
+Newest last. Add a line when something is decided, or when a mistake taught something the code does not show.
+
+## Decided by the project owner
+
+| Date | Decision |
+|---|---|
+| 2026-12-28 | Accuracy means visuals whose numbers match Tableau. Looks and behaviour are scored separately |
+| 2026-12-28 | Tableau to Power BI first. Power BI to Tableau is a later phase |
+| 2026-12-28 | One click: a small window asks for the dashboard (file, folder or link) and the results folder, shows live progress, works with Python rules and calls Claude Code if it is installed |
+| 2026-12-28 | No guessing, no useless features, keep it simple, check continuously, work in phases with commits and documents |
+| 2026-12-28 | Any screen is dark blue (KPMG-like) and white |
+| 2026-12-28 | The Urban Audit sample may be public |
+| 2026-12-29 | The other dashboards stay on the owner's computer and are not pushed |
+| 2026-12-29 | Everything needed to continue lives in this repository, so that several developers and their Claude can work on it |
+
+## Decided while building
+
+| Decision | Why |
+|---|---|
+| Numbers are checked on SQL Server Analysis Services, on GitHub's Windows machine | The owner has no Windows computer and no access to Power BI online. Analysis Services runs the same formula language |
+| Expected numbers come from SQL on Tableau's Hyper engine | Tableau answers extract-based sheets the same way, and it does not depend on the DAX |
+| The output is a PBIP project: TMSL `model.bim` (level 1600) and a PBIR report | Text files that can be validated and compared |
+| Data is packed in the model | The report needs no file paths or gateway |
+| No `WINDOW` or `OFFSET` in DAX | It is not certain that Analysis Services 2022 has them, and then the rule could not be proven |
+| Claude gets formulas and field names, never rows | Client data must not leave the computer |
+
+## Lessons
+
+- **FIXED results count once.** Tableau takes each result of a FIXED formula once, not once per row ([help page](https://help.tableau.com/current/pro/desktop/en-us/calculations_calculatedfields_lod_overview.htm)). An early rule summed it over the rows and showed 2,670,828 instead of 262. The SQL twin had the same mistake, so the check could not see it. Derive the SQL from Tableau's meaning, and look at whether the size of a number makes sense.
+- **Tutorials contradict each other** on such details. Only Tableau's help and real files count.
+- **"Converted" has been wrong before.** Sheets with nothing on them were once reported as converted. Read the generated output, not only the counts.
+- **Top N comes before other filters** in Tableau, and FIXED comes before dimension filters ([order of operations](https://help.tableau.com/current/pro/desktop/en-us/order_of_operations.htm)). Power BI applies all of them together.
+- **Two tables can sort text by different rules** (for example `en_US_CI` and `binary`). Hyper then refuses to join them until both use `COLLATE "binary"`.
+- **Tableau accepts one-word field names without brackets**, as in `Party+[Gender]`.
+- **Fields of a formula can be missing or unconverted.** Check `Model.blocked` before using one, or the measure names something that does not exist.
+- **Analysis Services on GitHub:** the instance name CHECK is reserved, so it is called NUMBERS, and it is found through the SQL Browser service.
+- **SUMMARIZECOLUMNS leaves out rows whose numbers are all empty.** The comparison counts them instead of failing.
+- **Passing file checks is not enough.** Other tools produced models that passed validation and were still refused by Power BI Desktop. Ours has not been opened in Power BI yet.

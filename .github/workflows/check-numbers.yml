@@ -3,12 +3,13 @@
 name: Check numbers
 on:
   push:
+    branches-ignore: ["numbers-check*"]
     paths: ["migrator/**", "tests/**", "sample_dashboards/**", "requirements.txt", ".github/workflows/check-numbers.yml"]
   workflow_dispatch:
 permissions:
-  contents: write  # only to save the result on the numbers-check branch
+  contents: write  # only to save the result on a numbers-check-<branch> branch
 concurrency:
-  group: numbers
+  group: numbers-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   numbers:
@@ -92,7 +93,7 @@ jobs:
             Get-Content "work/$b/NUMBERS_CHECK.md" -Encoding utf8 | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           }
           exit $bad
-      - name: Save the result on the numbers-check branch
+      - name: Save the result on its own branch, one for each branch checked
         if: always()
         run: |
           New-Item -ItemType Directory -Force save | Out-Null
@@ -103,7 +104,8 @@ jobs:
           }
           "commit $env:GITHUB_SHA, job ${{ job.status }}" | Out-File save/RUN.txt -Encoding utf8
           cd save
-          git init -q -b numbers-check
+          $branch = 'numbers-check-' + ($env:GITHUB_REF_NAME -replace '[^A-Za-z0-9._-]+', '-')
+          git init -q -b $branch
           git add -A
           git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "Numbers check for $env:GITHUB_SHA"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$env:GITHUB_REPOSITORY.git" numbers-check
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$env:GITHUB_REPOSITORY.git" $branch
