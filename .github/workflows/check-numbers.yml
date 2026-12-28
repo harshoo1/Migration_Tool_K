@@ -39,17 +39,20 @@ jobs:
             Get-ChildItem 'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log' -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content | Add-Content work/install.txt
             exit $code
           }
-          $file = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter msmdsrv.port.txt -ErrorAction SilentlyContinue | Select-Object -First 1
-          $port = (Get-Content $file.FullName -Raw) -replace '\D', ''
-          "SERVER=localhost:$port" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Get-Service MSOLAP*, SQLBrowser | Format-Table Name, Status | Out-String | Add-Content work/install.txt
+          # A named instance is found through the SQL Browser service.
+          Set-Service SQLBrowser -StartupType Manual
+          Start-Service SQLBrowser
+          "SERVER=localhost\NUMBERS" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Load the model and run every query
         run: |
           if (-not (Get-Module -ListAvailable SqlServer)) { Install-Module SqlServer -Force -Scope CurrentUser -AllowClobber }
           Import-Module SqlServer
+          trap { "$_" | Add-Content work/errors.txt; exit 1 }
           foreach ($step in 'load', 'refresh') {
             $answer = Invoke-ASCmd -Server $env:SERVER -InputFile "work/$step.json"
             $answer | Out-File "work/$step.xml" -Encoding utf8
-            if ($answer -match '<Error ') { $answer.Substring(0, [Math]::Min(6000, $answer.Length)); exit 1 }
+            if ($answer -match '<Error ') { throw "$step failed" }
           }
           foreach ($q in Get-ChildItem work/queries/*.dax) {
             try { $a = Invoke-ASCmd -Server $env:SERVER -Database MigrationCheck -Query (Get-Content $q -Raw -Encoding utf8) }
