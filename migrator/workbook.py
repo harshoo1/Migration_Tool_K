@@ -9,11 +9,14 @@ from lxml import etree
 
 from .model import (
     Column, Dashboard, DataSource, Filter, Instance, Issue, Parameter, TextRun,
-    Workbook, Worksheet, Zone,
+    Relation, Table, Workbook, Worksheet, Zone,
 )
 from .package import InputProblem
 
-FIELD = re.compile(r"\[((?:[^\]]|\]\])+)\]\.\[((?:[^\]]|\]\])+)\]")
+# Tableau counts the rows of a table through a hidden column with a two-part name.
+ROWS_OF = "__tableau_internal_object_id__].["
+FIELD = re.compile(r"\[((?:[^\]]|\]\])+)\]\.\[((?:__tableau_internal_object_id__\]\.\[)?(?:[^\]]|\]\])+)\]")
+FLAG = re.compile(r"^_\.fcp\.\w+\.(true|false)\.\.\.(.+)$")
 GENERATED = {"Latitude (generated)", "Longitude (generated)", "Geometry (generated)"}
 HARMLESS_ZONES = {"layout-basic", "layout-flow", "empty", "dashboard-object"}
 
@@ -33,6 +36,26 @@ def unquote(value: str | None) -> str | None:
     return value
 
 
+def drop_flags(xml) -> None:
+    """Newer workbooks write some items twice, once for old Tableau versions.
+
+    Keep the version for current Tableau, under its normal name.
+    """
+    for e in list(xml.iter(etree.Element)):
+        m = FLAG.match(e.tag)
+        if m and m.group(1) == "false":
+            e.getparent().remove(e)
+            continue
+        if m:
+            e.tag = m.group(2)
+        for k in list(e.attrib):
+            a = FLAG.match(k)
+            if a:
+                v = e.attrib.pop(k)
+                if a.group(1) == "true":
+                    e.set(a.group(2), v)
+
+
 def read(twb: Path, root: Path, name: str) -> Workbook:
     parser = etree.XMLParser(resolve_entities=False, no_network=True, huge_tree=True)
     try:
@@ -41,6 +64,7 @@ def read(twb: Path, root: Path, name: str) -> Workbook:
         raise InputProblem(f"{twb.name} is not valid XML: {e}") from e
     if xml.tag != "workbook":
         raise InputProblem(f"{twb.name} is not a Tableau workbook.")
+    drop_flags(xml)
     return _Reader(xml, root, name).run()
 
 
@@ -106,6 +130,13 @@ class _Reader:
         ds.connection = (named if named is not None else live).get("class", "") if live is not None else ""
         extract = d.find("extract")
         records = d.findall("connection//metadata-record[@class='column']")
+        for n in d.findall("connection/named-connections/named-connection"):
+            c = n.find("connection")
+            if c is not None:
+                ds.files[n.get("name")] = dict(c.attrib)
+        if live is not None:
+            ds.files[""] = dict(live.attrib)
+            ds.relation = live.find("relation")
         if extract is not None and extract.get("enabled", "true") == "true":
             conn = extract.find("connection")
             if conn is not None:
@@ -119,12 +150,49 @@ class _Reader:
                 numeric = kind in ("integer", "real")
                 ds.columns[local] = Column(
                     local, local, kind, "measure" if numeric else "dimension",
-                    remote=m.findtext("remote-name"))
+                    remote=m.findtext("remote-name"), table=bare(m.findtext("object-id")),
+                    parent=bare(m.findtext("parent-name")))
+        self.related(ds, d)
         for c in d.findall("column"):
             self.column(ds, c)
         ds.filters = [f for f in (self.filter(x, {}, ds.id) for x in d.findall("filter")) if f]
-        if len(ds.tables) > 1 and ds.extract_file:
-            self.issue("manual", ds.caption, "This extract holds several related tables. Only single-table extracts are converted so far.")
+
+    def related(self, ds: DataSource, d) -> None:
+        """Tables joined by relationships (Tableau 2020.2 and later)."""
+        objects = d.findall("object-graph/objects/object")
+        for o in objects:
+            relation = o.find("properties[@context='']/relation")
+            stored = o.find("properties[@context='extract']/relation")
+            t = Table(o.get("id"), o.get("caption") or o.get("id"), relation,
+                      stored.get("table") if stored is not None else None)
+            name = ROWS_OF + t.id
+            ds.columns[name] = Column(name, t.caption, "table", "measure", table=t.id if len(objects) > 1 else "")
+            if len(objects) > 1:
+                ds.related[t.id] = t
+            elif relation is not None:
+                ds.relation = relation
+        if not ds.related:
+            for c in ds.columns.values():
+                c.table = ""
+            return
+        for r in d.findall("object-graph/relationships/relationship"):
+            a, b, e = r.find("first-end-point"), r.find("second-end-point"), r.find("expression")
+            tests = [] if e is None else e.findall("expression") if e.get("op") == "AND" else [e]
+            pairs = []
+            for t in tests:
+                sides = t.findall("expression")
+                if t.get("op") != "=" or len(sides) != 2 or any(len(s) for s in sides):
+                    pairs = []
+                    break
+                pairs.append((sides[0].get("op"), sides[1].get("op")))
+            if not pairs:
+                ds.problem = "two of its tables are related by something other than equal fields"
+            ds.relations.append(Relation(
+                a.get("object-id"), b.get("object-id"), pairs,
+                a.get("guaranteed-value") == b.get("guaranteed-value") == "true",
+                a.get("unique-key") == "true", b.get("unique-key") == "true"))
+        if len(ds.relations) != len(ds.related) - 1:
+            ds.problem = "its tables are not joined in one simple tree"
 
     def column(self, ds: DataSource, c) -> None:
         name = bare(c.get("name"))
@@ -211,6 +279,8 @@ class _Reader:
 
     def filter(self, f, known, ds: str | None = None) -> Filter | None:
         ref = f.get("column") or ""
+        if "].[Action (" in ref:
+            return self.action_filter(f, known)
         inst = self.field(ref, known) or (Instance(ds, bare(ref)) if ds and ref else None)
         if inst is None:
             return Filter(Instance("", f.get("column") or ""), "unsupported", detail="unknown field")
@@ -242,6 +312,22 @@ class _Reader:
                 if values is not None:
                     return Filter(inst, "notin", values)
         return Filter(inst, "unsupported", detail=f"filter type '{fn}'")
+
+    def action_filter(self, f, known) -> Filter:
+        """What a dashboard action had selected when the workbook was saved."""
+        m = FIELD.search(f.get("column"))
+        ds, shown = m.group(1), Instance(m.group(1), m.group(2))
+        nodes = list(f.iter("groupfilter"))
+        if all(n.get("function") in ("level-members", "crossjoin") for n in nodes):
+            return Filter(shown, "all", detail="action")
+        levels = {bare(n.get("level")) for n in nodes if n.get("level")}
+        values = members(nodes[0])
+        if len(levels) == 1 and values is not None:
+            level = levels.pop()
+            inst = known.get((ds, level)) or Instance(ds, level)
+            if inst.column in self.wb.datasources[ds].columns:
+                return Filter(inst, "in", values, detail="action")
+        return Filter(shown, "unsupported", detail="a dashboard action's saved selection")
 
     def worksheet(self, w) -> Worksheet:
         t = w.find("table")

@@ -101,6 +101,12 @@ def model_names(bim: dict) -> tuple[set[str], set[str], set[str]]:
 def check_model(bim: dict) -> list[str]:
     names = model_names(bim)
     out, seen = [], set()
+    from .to_dax import quote_column, quote_table
+    for r in bim["model"].get("relationships", []):
+        for end in ("from", "to"):
+            ref = quote_table(r[end + "Table"]) + quote_column(r[end + "Column"])
+            if ref.lower() not in names[0]:
+                out.append(f"A relationship uses {ref}, which does not exist")
     for t in bim["model"]["tables"]:
         for item in t["columns"] + t.get("measures", []):
             label = f"{t['name']}[{item['name']}]"

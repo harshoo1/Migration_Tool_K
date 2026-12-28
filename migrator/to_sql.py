@@ -33,6 +33,7 @@ AGG = {"SUM": "sum", "AVG": "avg", "MIN": "min", "MAX": "max", "COUNT": "count",
 class ToSql:
     def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None):
         self.f, self.ds = fields, ds
+        self.many = len(fields.wb.datasources[ds].table_ids) > 1
         self.params = params or {}
 
     def text(self, v: str) -> str:
@@ -60,7 +61,8 @@ class ToSql:
             col = self.f.column(self.ds, n.name)
             if col.is_calc:
                 return "(" + s(self.f.tree(self.ds, n.name)) + ")"
-            return quote(col.remote or col.name)
+            name = quote(col.remote or col.name)
+            return f"{quote(col.table)}.{name}" if self.many else name
         if isinstance(n, F.Un):
             return f"(NOT {s(n.arg)})" if n.op == "NOT" else f"(-{s(n.arg)})"
         if isinstance(n, F.Bin):
@@ -85,6 +87,8 @@ class ToSql:
     def call(self, n: F.Call) -> str:
         s, a = self.sql, n.args
         if F.is_aggregate(n):
+            if isinstance(a[0], F.Ref) and self.f.type(self.ds, a[0]) == "table":
+                return "count(*)"
             if n.name == "COUNTD":
                 return f"count(distinct {s(a[0])})"
             if n.name == "ATTR":

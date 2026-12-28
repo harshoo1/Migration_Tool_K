@@ -14,7 +14,7 @@ def cell(s: str) -> str:
     return " ".join(str(s).split()).replace("|", "\\|")
 
 
-def write_summary(target: Path, wb, model, visuals, expected, problems, files: int) -> dict:
+def write_summary(target: Path, wb, model, visuals, expected, problems, files: int, data_lines: list[dict]) -> dict:
     vs = list(visuals.values())
     fs = model.formulas
 
@@ -26,7 +26,8 @@ def write_summary(target: Path, wb, model, visuals, expected, problems, files: i
         "formulas_claude": count(fs, "claude"), "formulas_manual": count(fs, "manual"),
         "sheets": len(vs), "sheets_converted": count(vs, "converted"), "sheets_check": count(vs, "check"),
         "sheets_manual": count(vs, "manual"), "expected": len(expected),
-        "file_problems": len(problems), "numbers_verified": False,
+        "file_problems": len(problems),
+        "tables": len(data_lines), "tables_match": sum(x["matches"] for x in data_lines), "numbers_verified": False,
     }
     out = [f"# Migration report: {wb.name}", "",
            "**The numbers have not been compared with Power BI yet.** The files are checked for form, "
@@ -34,7 +35,8 @@ def write_summary(target: Path, wb, model, visuals, expected, problems, files: i
            "| | Total | Converted | Converted, check | Written by Claude | Not converted |", "|---|---|---|---|---|---|",
            f"| Sheets | {len(vs)} | {result['sheets_converted']} | {result['sheets_check']} | 0 | {result['sheets_manual']} |",
            f"| Formulas | {len(fs)} | {result['formulas_rule']} | {result['formulas_check']} | {result['formulas_claude']} | {result['formulas_manual']} |",
-           "", f"Expected numbers were worked out for {len(expected)} of {len(vs)} sheets. File and formula checks found {len(problems)} problems.", ""]
+           "", f"Expected numbers were worked out for {len(expected)} of {len(vs)} sheets. File and formula checks found {len(problems)} problems.", "",
+           f"Data: rows and totals written for Power BI match Tableau's data in {result['tables_match']} of {len(data_lines)} tables.", ""]
     if problems:
         out += ["## Problems in the files", ""] + [f"- {p}" for p in problems] + [""]
     todo = [i for i in wb.issues if i.level != "info"]

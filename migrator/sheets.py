@@ -12,11 +12,13 @@ import re
 from dataclasses import dataclass, field
 
 from . import formula as F
+from . import links
+from .data import quote
 from .model import Instance, TextRun, Worksheet
 from .semantic import DATE_PARTS, DATE_TRUNCS, Model
 from .to_dax import ToDax, Unsupported, quote_column, quote_table
 from .to_sql import ToSql
-from .workbook import FIELD, bare
+from .workbook import FIELD, ROWS_OF, bare
 
 AGGS = {"Sum": "SUM", "Avg": "AVG", "Min": "MIN", "Max": "MAX", "Count": "COUNT", "CountD": "COUNTD",
         "Median": "MEDIAN", "Attribute": "ATTR", "Stdev": "STDEV", "StdevP": "STDEVP", "Var": "VAR", "VarP": "VARP"}
@@ -35,6 +37,7 @@ class Field:
     kind: str = "string"
     column: str = ""  # Tableau column it came from
     sql: str | None = None
+    homes: frozenset = frozenset()  # related tables it reads
 
     @property
     def ref(self) -> str:
@@ -103,12 +106,18 @@ class SheetConverter:
         if self.ds is None:
             v.manual("This sheet has no data source.")
             return v
-        if self.m.tables.get(self.ds) is None:
+        if self.m.missing(self.ds):
             v.manual("Its data could not be read, so the visual is empty.")
+        source = self.m.wb.datasources[self.ds]
+        if source.problem:
+            v.manual(f"Its numbers would be wrong: {source.problem}.")
+        self.many = len(source.table_ids) > 1
+        self.filter_homes = []
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.filters()
         self.layout()
         self.title()
+        self.across_tables()
         self.expected()
         return v
 
@@ -147,7 +156,8 @@ class SheetConverter:
             if self.m.fields.uses_param(i.ds, i.column):
                 raise Unsupported(f"[{col.caption}] reads a parameter and is used as a category")
             sql = self.sql(self.tree(i))
-            table = self.m.names.table(i.ds)
+            table = self.m.names.table_of(i.ds, i.column)
+            homes = self.homes(F.Ref(i.column))
             if i.derivation == "None":
                 name = self.m.names.columns[(i.ds, i.column)]
                 if col.aliases and col.datatype == "string":
@@ -155,13 +165,23 @@ class SheetConverter:
                     arms = tuple((F.Bin("=", F.Ref(i.column), F.Lit(k, "string")), F.Lit(a, "string"))
                                  for k, a in col.aliases.items())
                     sql = self.sql(F.If(arms, F.Ref(i.column)))
-                return Field(table, name, False, col.caption, col.datatype, i.column, sql)
+                return Field(table, name, False, col.caption, col.datatype, i.column, sql, homes)
             name = self.m.date_column(i.ds, i.column, i.derivation)
             return Field(table, name, False, f"{i.derivation.replace('-Trunc', '')} of {col.caption}",
-                         "integer" if i.derivation in DATE_PARTS else "date", i.column, sql)
+                         "integer" if i.derivation in DATE_PARTS else "date", i.column, sql, homes)
         except (Unsupported, F.FormulaError) as e:
             self.v.manual(f"Not converted: {e}.")
             return None
+
+    def homes(self, node) -> frozenset:
+        return self.m.fields.node_tables(self.ds, node) if self.many else frozenset({""})
+
+    def gate(self, dax: str, t: ToDax) -> str:
+        """Apply the sheet's parameter-driven filters to a measure."""
+        for g in self.gates:
+            table = self.m.names.table(self.ds, self.m.fields.home(self.ds, g))
+            dax = f"CALCULATE({dax}, KEEPFILTERS(FILTER({quote_table(table)}, {t.truth(g, False)})))"
+        return dax
 
     def sql(self, node) -> str | None:
         try:
@@ -180,17 +200,16 @@ class SheetConverter:
     def gated(self, node, name: str, label: str, kind: str, fmt=None, column: str = "") -> Field:
         """A measure that also applies the sheet's parameter-driven filters."""
         key = ("sheet", self.ds, node, tuple(self.gates))
-        table = self.m.names.table(self.ds)
+        homes = self.homes(node)
+        table = self.m.names.table(self.ds, next(iter(homes)) if len(homes) == 1 else "")
         if key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds)
-            dax = t.agg(node)
-            for g in self.gates:
-                dax = f"CALCULATE({dax}, KEEPFILTERS(FILTER({quote_table(table)}, {t.truth(g, False)})))"
+            dax = self.gate(t.agg(node), t)
             for n in t.notes:
                 self.v.check(n)
             taken = name.lower() in self.m.names.taken_measures
-            self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and self.gates else ""), t.wrap(dax), fmt)
-        return Field(table, self.m.by_key[key], True, label, kind, column, self.sql(node))
+            self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and self.gates else ""), t.wrap(dax), fmt, table)
+        return Field(table, self.m.by_key[key], True, label, kind, column, self.sql(node), homes)
 
     def cell_text(self, i: Instance) -> Field | None:
         """A category shown as text in a grid cell."""
@@ -201,17 +220,19 @@ class SheetConverter:
         if key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds)
             dax = f"CONCATENATEX(VALUES({plain.ref}), {plain.ref}, UNICHAR(10), {plain.ref})"
-            for g in self.gates:
-                dax = f"CALCULATE({dax}, KEEPFILTERS(FILTER({quote_table(plain.table)}, {t.truth(g, False)})))"
-            self.m.add_measure(self.ds, key, plain.label + " (text)", t.wrap(dax))
+            self.m.add_measure(self.ds, key, plain.label + " (text)", t.wrap(self.gate(dax, t)), table=plain.table)
         sql = f"string_agg(distinct cast({plain.sql} as text), '\n')" if plain.sql else None
-        return Field(plain.table, self.m.by_key[key], True, plain.label, "string", i.column, sql)
+        return Field(plain.table, self.m.by_key[key], True, plain.label, "string", i.column, sql, plain.homes)
 
     # ---- filters ---------------------------------------------------------------
 
     def filters(self) -> None:
         for f in self.ws.filters:
             i = f.field
+            if f.detail == "action":
+                self.v.check("A dashboard action filters this sheet. " + (
+                    "Power BI cross-filtering replaces it." if f.kind == "all" else
+                    "The selection saved in the workbook is kept as a fixed filter."))
             if i.special == "measure_names" or f.kind == "all":
                 continue
             if i.ds != self.ds:
@@ -227,15 +248,18 @@ class SheetConverter:
 
     def filter(self, f) -> None:
         i = f.field
-        col = self.m.fields.column(i.ds, i.column)
         if f.kind == "unsupported":
-            raise Unsupported(f"{f.detail} on [{col.caption}]")
+            col = self.m.wb.datasources[i.ds].columns.get(i.column)
+            raise Unsupported(f"{f.detail} on [{col.caption if col else i.column}]")
+        col = self.m.fields.column(i.ds, i.column)
         if i.table_calc:
             raise Unsupported(f"a table calculation on [{col.caption}]")
         node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
         if self.is_measure(i):
             raise Unsupported(f"a filter on the total of [{col.caption}]")
         self.where.append(self.sql(node))
+        no_blanks = f.kind == "range" or (f.kind == "in" and None not in f.values)
+        self.filter_homes.append((self.m.fields.home(self.ds, F.Ref(i.column)), no_blanks))
         if self.m.fields.uses_param(i.ds, i.column):
             self.gates.append(node)
             return
@@ -261,15 +285,16 @@ class SheetConverter:
         return [x for x in out if x]
 
     def lookup(self, ds: str, name: str) -> Instance | None:
+        prefix, name = (ROWS_OF, name[len(ROWS_OF):]) if name.startswith(ROWS_OF) else ("", name)
         m = re.match(r"^([a-z]+):(.*):([a-z]+)$", name)
         if not m:
-            return Instance(ds, name)
+            return Instance(ds, prefix + name)
         short = {"sum": "Sum", "avg": "Avg", "min": "Min", "max": "Max", "cnt": "Count", "ctd": "CountD",
                  "med": "Median", "attr": "Attribute", "usr": "User", "none": "None"}.get(m.group(1))
         if short is None:
             self.v.manual(f"Measure '{name}' uses an aggregation that is not converted yet.")
             return None
-        return Instance(ds, m.group(2), short)
+        return Instance(ds, prefix + m.group(2), short)
 
     def layout(self) -> None:
         ws, v = self.ws, self.v
@@ -339,8 +364,21 @@ class SheetConverter:
     def gate_rows(self) -> None:
         """Hide rows a parameter-driven filter removes when no measure does it."""
         fields = self.v.fields()
-        if self.gates and any(not f.measure for f in fields):
-            f = self.gated(F.Call("COUNT", (F.Lit(1, "integer"),)), "Row shown", "Row shown", "integer")
+        homes = frozenset().union(*(f.homes for f in fields if not f.measure))
+        across = len(homes) > 1 and not any(f.measure for f in fields)
+        if (self.gates and any(not f.measure for f in fields)) or across:
+            counted = F.Lit(1, "integer")
+            if self.many:
+                ks = self.m.links.get(self.ds, [])
+                try:
+                    good = [h for h in sorted(homes) if all(links.only_matches(ks, h, o) for o in homes)]
+                except Unsupported:
+                    good = []
+                if not good:
+                    self.v.manual("It lists fields from related tables whose rows do not all match.")
+                    return
+                counted = F.Ref(ROWS_OF + good[0])
+            f = self.gated(F.Call("COUNT", (counted,)), "Row shown", "Row shown", "integer")
             self.v.filters.append(VisualFilter(f, "true"))
 
     def scatter(self, ys, xs, dims, enc) -> None:
@@ -350,9 +388,14 @@ class SheetConverter:
             v.manual("Several axes on one sheet are not converted yet for scatter plots.")
         self.add("X", xs[0])
         self.add("Y", ys[0])
-        detail = dims + enc.get("lod", []) + [i for i in enc.get("text", []) if not self.is_measure(i)]
+        notes = enc.get("lod", []) + enc.get("text", [])
+        detail = dims + [i for i in notes if not self.is_measure(i)]
         if detail:
             self.add("Category", *detail)
+            v.roles["Category"] = self.one_label(v.roles["Category"])
+        for i in enc.get("lod", []):
+            if self.is_measure(i):
+                self.add("Tooltips", i)
         for i in enc.get("color", []):
             if self.is_measure(i):
                 self.add("Tooltips", i)
@@ -370,6 +413,22 @@ class SheetConverter:
         v.ref_lines = [r for r in self.ws.ref_lines if r.get("formula") == "constant"]
         if len(v.ref_lines) < len(self.ws.ref_lines):
             v.check("Reference lines worked out from data (such as an average) are not converted yet.")
+
+    def one_label(self, fields: list[Field]) -> list[Field]:
+        """A dot can carry one label in Power BI, so join several into one."""
+        if len(fields) < 2:
+            return fields
+        forms = {"string": "{0}", "integer": '({0} & "")', "date": 'FORMAT({0}, "yyyy-mm-dd")'}
+        if len({f.table for f in fields}) > 1 or any(f.kind not in forms for f in fields):
+            self.v.manual("Its dots are split by several fields that cannot be joined into one label.")
+            return fields[:1]
+        table = fields[0].table
+        key = ("label", table, tuple(f.name for f in fields))
+        if key not in self.m.by_key:
+            self.m.by_key[key] = self.m.names.new_column(table, " | ".join(f.label for f in fields))
+            self.m.add_column(table, self.m.by_key[key], ' & " | " & '.join(forms[f.kind].format(f.ref) for f in fields), "string")
+        sql = " || ' | ' || ".join(f"coalesce(cast({f.sql} as text), '')" for f in fields) if all(f.sql for f in fields) else None
+        return [Field(table, self.m.by_key[key], False, " | ".join(f.label for f in fields), "string", "", sql, fields[0].homes)]
 
     def chart(self, measures, dims, other, enc, vertical, marks) -> None:
         v = self.v
@@ -408,7 +467,11 @@ class SheetConverter:
             self.add("Category", *category)
         elif self.v.status != "manual":
             # Only measures side by side. Power BI charts still need a category.
-            v.roles["Category"] = [Field(self.m.names.table(self.ds), self.m.single_column(self.ds), False, "All", sql="'All'")]
+            homes = frozenset().union(*(f.homes for f in map(self.field, distinct) if f))
+            if len(homes) > 1:
+                v.manual("It compares totals of several related tables with no category.")
+            table = self.m.names.table(self.ds, next(iter(homes), ""))
+            v.roles["Category"] = [Field(table, self.m.single_column(table), False, "All", sql="'All'", homes=homes)]
             v.hide_category = True
         self.add("Y", *distinct)
         if series:
@@ -466,6 +529,70 @@ class SheetConverter:
             v.roles = {"Values": [v.title_measure]}
             v.title_measure, v.title = None, ""
 
+    # ---- related tables ----------------------------------------------------------------
+
+    def across_tables(self) -> None:
+        """Refuse a sheet that would lose rows without a match in Power BI."""
+        if not self.many or self.v.status == "manual":
+            return
+        fields = self.v.fields()
+        dims = frozenset().union(*(f.homes for f in fields if not f.measure))
+        by = dims | {h for h, no_blanks in self.filter_homes if not no_blanks}
+        measured = frozenset().union(*(f.homes for f in fields if f.measure))
+        ks = self.m.links.get(self.ds, [])
+        try:
+            bad = [(m, b) for m in measured for b in by if not links.keeps_rows(ks, m, b)]
+        except Unsupported as e:
+            self.v.manual(f"Not converted: {e}.")
+            return
+        names = self.m.wb.datasources[self.ds].related
+        for m, b in bad:
+            self.v.manual(f"Some rows of {names[m].caption} have no match in {names[b].caption}. Tableau shows them as Null and Power BI would leave them out.")
+
+    def related_sql(self, fields) -> str:
+        """Expected numbers over related tables.
+
+        Each measure is worked out on its own table. Other tables only add
+        labels and filters, and repeated matches are removed before totalling.
+        """
+        ks = self.m.links.get(self.ds, [])
+        dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
+        needed = frozenset().union(*(f.homes for _, f in dims)) | {h for h, _ in self.filter_homes}
+        where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
+        table = "{{table:{}}}".format
+        cols = ", ".join(f"{f.sql} AS c{n}" for n, f in dims)
+        parts = {}
+        for n, f in enumerate(fields):
+            if f.measure:
+                if len(f.homes) != 1:
+                    raise Unsupported("one number reads several related tables, and there is no expected-value rule for that yet")
+                parts.setdefault(next(iter(f.homes)), []).append((n, f))
+        if not parts:
+            start = min(needed)
+            return (f"SELECT DISTINCT {cols} FROM "
+                    f"{links.joined(ks, table, start, sorted(needed), f'{table(start)} AS {quote(start)}', 'INNER')}{where}"
+                    f" ORDER BY {', '.join(str(i + 1) for i in range(len(dims)))}")
+        queries = []
+        for home, measures in parts.items():
+            q = quote(home)
+            first = f"(SELECT row_number() over () AS __row, * FROM {table(home)}) AS {q}"
+            inner = (f"SELECT DISTINCT {q}.*{', ' + cols if cols else ''} FROM "
+                     f"{links.joined(ks, table, home, sorted(needed), first, 'LEFT')}{where}")
+            keys = "".join(f"{q}.c{n} AS c{n}, " for n, _ in dims)
+            group = f" GROUP BY {', '.join(f'{q}.c{n}' for n, _ in dims)}" if dims else ""
+            queries.append((f"(SELECT {keys}{', '.join(f'{f.sql} AS c{n}' for n, f in measures)} FROM ({inner}) AS {q}{group})",
+                            [n for n, _ in measures]))
+        out, have = f"{queries[0][0]} AS p0", dict.fromkeys(queries[0][1], "p0")
+        key = {n: f"p0.c{n}" for n, _ in dims}
+        for i, (q, ns) in enumerate(queries[1:], 1):
+            on = " AND ".join(f"{key[n]} IS NOT DISTINCT FROM p{i}.c{n}" for n in key) or "TRUE"
+            out += f" FULL OUTER JOIN {q} AS p{i} ON {on}"
+            key = {n: f"coalesce({k}, p{i}.c{n})" for n, k in key.items()}
+            have.update(dict.fromkeys(ns, f"p{i}"))
+        order = f" ORDER BY {', '.join(str(n + 1) for n in key)}" if key else ""
+        shown = {**{n: f"{p}.c{n}" for n, p in have.items()}, **key}
+        return f"SELECT {', '.join(f'{shown[n]} AS c{n}' for n in range(len(fields)))} FROM {out}{order}"
+
     # ---- expected numbers --------------------------------------------------------------
 
     def expected(self) -> None:
@@ -477,11 +604,17 @@ class SheetConverter:
         if any(f.sql is None for f in fields) or None in self.where:
             v.sql_problem = v.sql_problem or "part of it has no expected-value rule"
             return
+        if self.many:
+            try:
+                v.sql = self.related_sql(fields)
+            except Unsupported as e:
+                v.sql_problem = str(e)
+            return
         select = ", ".join(f"{f.sql} AS c{n}" for n, f in enumerate(fields))
         groups = [str(n + 1) for n, f in enumerate(fields) if not f.measure]
         where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
         group = f" GROUP BY {', '.join(groups)} ORDER BY {', '.join(groups)}" if groups else ""
-        v.sql = f"SELECT {select} FROM {{table}}{where}{group}"
+        v.sql = f"SELECT {select} FROM {{table:}}{where}{group}"
 
     def check_query(self, v: Visual) -> str:
         """A DAX query that returns the same table from Power BI."""

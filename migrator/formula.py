@@ -206,6 +206,8 @@ class _Parser:
                     raise FormulaError("expected a field after '.'")
                 second = self.value[1:-1].replace("]]", "]")
                 self.i += 1
+                if name == "__tableau_internal_object_id__":
+                    return Ref(name + "].[" + second)
                 return Ref(second, name)
             return Ref(name)
         if kind == "word":

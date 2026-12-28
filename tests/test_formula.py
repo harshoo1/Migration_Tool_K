@@ -7,7 +7,7 @@ from migrator.to_dax import ToDax, Unsupported
 
 
 class Names:
-    def table(self, ds): return "T"
+    def table(self, ds, home=""): return "T"
     def column(self, ds, name): return f"'T'[{name}]"
     def measure_for(self, ds, name): return f"[{name}]"
     def param_measure(self, name): return f"[{name} value]"

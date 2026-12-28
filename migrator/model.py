@@ -30,6 +30,8 @@ class Column:
     aliases: dict[str, str] = field(default_factory=dict)
     fmt: str | None = None
     remote: str | None = None  # column name in the data file
+    table: str = ""  # id of the related table it belongs to, when there are several
+    parent: str = ""  # name of the physical table it was read from
 
     @property
     def is_calc(self) -> bool:
@@ -50,6 +52,28 @@ class Parameter:
 
 
 @dataclass
+class Table:
+    """One of several related tables in a data source."""
+
+    id: str
+    caption: str
+    relation: object = None  # XML describing the file or join behind it
+    stored: str | None = None  # table name inside the extract
+
+
+@dataclass
+class Relation:
+    """Tables related by equal keys. Each pair is (left formula, right formula)."""
+
+    left: str
+    right: str
+    pairs: list[tuple[str, str]]
+    all_match: bool = False  # Tableau was told every row has a match
+    left_unique: bool = False
+    right_unique: bool = False
+
+
+@dataclass
 class DataSource:
     id: str
     caption: str
@@ -58,6 +82,15 @@ class DataSource:
     extract_file: str | None = None  # path inside the package
     tables: list[str] = field(default_factory=list)
     filters: list[Filter] = field(default_factory=list)
+    related: dict[str, Table] = field(default_factory=dict)  # filled only when there are several
+    relations: list[Relation] = field(default_factory=list)
+    relation: object = None  # XML of the file or join, when there is one table
+    files: dict[str, dict] = field(default_factory=dict)  # connection name -> its settings
+    problem: str = ""  # why every sheet on this source would show wrong numbers
+
+    @property
+    def table_ids(self) -> list[str]:
+        return list(self.related) or [""]
 
 
 @dataclass(frozen=True)

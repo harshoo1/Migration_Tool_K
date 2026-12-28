@@ -6,7 +6,7 @@ import hashlib
 import shutil
 from pathlib import Path
 
-from .model import Workbook, Zone
+from .model import TextRun, Workbook, Zone
 from .package import locate
 from .semantic import Model
 from .sheets import Field, Visual, VisualFilter
@@ -84,6 +84,12 @@ def filter_definition(f: VisualFilter) -> tuple[str, dict]:
                   "Where": [{"Condition": cond}]}
 
 
+def drawable(v: Visual) -> bool:
+    """False when so much is missing that Power BI would show a broken visual."""
+    need = {"tableEx": ["Values"], "pivotTable": ["Values"], "scatterChart": ["X", "Y"]}.get(v.type, ["Category", "Y"])
+    return all(v.roles.get(r) for r in need)
+
+
 class Report:
     def __init__(self, wb: Workbook, model: Model, visuals: dict[str, Visual], folder: Path):
         self.wb, self.m, self.visuals, self.folder = wb, model, visuals, folder
@@ -105,7 +111,8 @@ class Report:
         for name, v in self.visuals.items():
             if name not in placed:
                 page = self.page(name, 1280, 720)
-                self.visual(page, 0, Zone("sheet", 20, 20, 1240, 680, name), self.sheet(v, True))
+                z = Zone("sheet", 20, 20, 1240, 680, name)
+                self.visual(page, 0, z, self.zone(name, z))
                 for n, p in enumerate(self.wb.parameters):
                     self.visual(page, n + 1, Zone("parameter", 1000, 20 + 70 * n, 260, 60), self.slicer(p))
         self.files["version.json"] = {"$schema": SCHEMAS["versionMetadata"], "version": "2.0.0"}
@@ -142,7 +149,11 @@ class Report:
 
     def zone(self, page: str, z: Zone) -> dict | None:
         if z.kind == "sheet" and z.name in self.visuals:
-            return self.sheet(self.visuals[z.name], z.show_title)
+            v = self.visuals[z.name]
+            if v.status == "manual" and not drawable(v):
+                return self.textbox(Zone("text", z.x, z.y, z.w, z.h, runs=[
+                    TextRun(f"{v.sheet}: not converted. See MIGRATION_REPORT.md.")]))
+            return self.sheet(v, z.show_title)
         if z.kind == "text":
             return self.textbox(z)
         if z.kind == "parameter" and z.name in self.wb.parameters:
@@ -151,7 +162,7 @@ class Report:
             return self.image(z)
         if z.kind == "filter":
             i = z.runs[0].field if z.runs else None
-            table = self.m.names.tables.get(i.ds) if i else None
+            table = i and (i.ds, i.column) in self.m.names.columns and self.m.names.table_of(i.ds, i.column)
             if table and not i.special and not self.m.fields.uses_param(i.ds, i.column) and (i.ds, i.column) not in self.m.failed:
                 f = Field(table, self.m.names.columns[(i.ds, i.column)], False, i.column)
                 return self.slicer_for(f, None, single=False)

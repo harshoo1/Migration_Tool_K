@@ -11,13 +11,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-from . import check, claude_bridge, data, package, workbook
+from . import check, claude_bridge, data, links, package, totals, workbook
+from . import files as files_reader
+from . import formula as F
+from .fields import Fields
 from .model import Issue
 from .package import InputProblem
 from .report import Report
 from .semantic import Model, data_issues
-from .sheets import SheetConverter
+from .sheets import SheetConverter, condition
 from .summary import write_summary
+from .to_dax import Unsupported
 from .to_sql import ToSql
 
 Emit = Callable[..., None]
@@ -96,19 +100,23 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
     step(2, "Opening Tableau's data files")
     tables: dict = {}
     files: dict = {}
+    found: dict = {}
     with data.engine(work / "logs") as hyper:
         try:
             for ds in wb.datasources.values():
                 step(2, f"Reading {ds.caption}")
-                read_source(ds, wb, hyper, work, tables, files)
-                if tables.get(ds.id):
-                    emit(message=f"{ds.caption}: {len(tables[ds.id].rows):,} rows")
+                found[ds.id] = read_source(ds, wb, hyper, work, tables, files)
+                for home in ds.table_ids:
+                    if tables[(ds.id, home)]:
+                        where = f"{ds.caption}, {ds.related[home].caption}" if home else ds.caption
+                        emit(message=f"{where}: {len(tables[(ds.id, home)].rows):,} rows")
             wb.issues += data_issues(wb, tables)
 
             step(3, "Converting formulas to DAX")
             claude = claude_bridge.find() if use_claude else None
             helper = claude_bridge.helper(claude, work, emit, cancelled) if claude else None
             model = Model(wb, tables, helper)
+            model.links = found
             model.convert_all()
             by_rule = sum(f.status not in ("manual", "claude") for f in model.formulas)
             emit(message=f"{by_rule} of {len(model.formulas)} formulas converted by rule")
@@ -125,16 +133,21 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
 
             step(5, "Working out the numbers Tableau shows")
             expected = expected_numbers(visuals, queries, wb, files, target / "checks", model, emit)
+
+            step(6, "Writing the Power BI project")
+            bim = model.build()
+            for file, (cols, rows) in model.external.items():
+                write_csv(target / "data" / file, [c for c, _ in cols], rows)
+                wb.issues.append(Issue("check", file, "This table is too large to pack into the report. Set the DataFolder parameter in Power BI to the data folder."))
+            data_lines, data_wrong, data_query = totals.compare(model, files, target / "data")
+            emit(message=f"Rows and totals match Tableau's data for {sum(x['matches'] for x in data_lines)} of {len(data_lines)} tables")
         finally:
             for f in files.values():
                 f.close()
 
-    step(6, "Writing the Power BI project")
+    dump(target / "checks" / "_data_totals.json", data_lines)
+    (target / "checks" / "_data_totals.dax").write_text(data_query, encoding="utf-8")
     report_dir, model_dir = target / f"{name}.Report", target / f"{name}.SemanticModel"
-    bim = model.build()
-    for file, (cols, rows) in model.external.items():
-        write_csv(target / "data" / file, [c for c, _ in cols], rows)
-        wb.issues.append(Issue("check", file, "This table is too large to pack into the report. Set the DataFolder parameter in Power BI to the data folder."))
     report = Report(wb, model, visuals, report_dir)
     pages = report.build()
     written = project_files(name, bim, pages)
@@ -144,46 +157,61 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
     step(7, "Checking every file and formula")
     problems = [p for path, body in written.items() if not path.endswith("model.bim")
                 for p in check.check_file(path, body)]
-    problems += check.check_model(bim) + check.check_report_fields(pages, bim)
+    problems += data_wrong + check.check_model(bim) + check.check_report_fields(pages, bim)
     emit(message="All files and formulas passed" if not problems else f"{len(problems)} problems found")
-    result = write_summary(target, wb, model, visuals, expected, problems, len(written))
+    result = write_summary(target, wb, model, visuals, expected, problems, len(written), data_lines)
     shutil.rmtree(work / "hyper", ignore_errors=True)
     emit(level="done", message=f"Finished {name}", result=result)
     return result
 
 
-def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> None:
-    if not ds.extract_file:
-        wb.issues.append(Issue("manual", ds.caption, f"This source connects live ({ds.connection or 'unknown'}) and has no extract, so its table is empty. In Tableau, create an extract and save as .twbx."))
-        tables[ds.id] = None
-        return
-    path = package.locate(wb.root, ds.extract_file)
-    if path is None:
-        wb.issues.append(Issue("manual", ds.caption, f"The data file {Path(ds.extract_file.replace(chr(92), '/')).name} is missing. The table is created empty."))
-        tables[ds.id] = None
-        return
-    kind = package.identify(path)
-    if kind != "hyper":
-        wb.issues.append(Issue("manual", ds.caption, "This extract uses Tableau's old .tde format. Open the workbook in a Tableau version that still reads .tde files, refresh the extract, and save it again."
-                               if kind == "tde" else f"The data file {path.name} is damaged or not a Tableau extract."))
-        tables[ds.id] = None
-        return
-    from .fields import Fields
-    from .sheets import condition
-    from .to_dax import Unsupported
-    from . import formula as F
-    f = data.HyperFile(hyper, path, work / "hyper")
+def open_data(ds, wb, hyper, work: Path) -> data.HyperFile:
+    """Open the extract, or build the same thing from the Excel or CSV file."""
+    if ds.extract_file:
+        path = package.locate(wb.root, ds.extract_file)
+        kind = package.identify(path) if path else None
+        if kind == "hyper":
+            return data.HyperFile(hyper, path, work / "hyper")
+        short = Path(ds.extract_file.replace(chr(92), "/")).name
+        why = (f"The data file {short} is missing." if path is None else
+               "This extract uses Tableau's old .tde format. Open the workbook in a Tableau version that still reads .tde files, refresh the extract, and save it again."
+               if kind == "tde" else f"The data file {short} is damaged or not a Tableau extract.")
+        raise Unsupported(why)
+    n = len(list((work / "hyper").glob("*.hyper")))
+    return data.HyperFile(hyper, files_reader.build(ds, wb, hyper, work / "hyper" / f"source{n}.hyper"), work / "hyper")
+
+
+def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> list:
+    """Read every table of a source. Returns the checked relations between them."""
+    tables.update({(ds.id, home): None for home in ds.table_ids})
+    try:
+        f = open_data(ds, wb, hyper, work)
+    except Unsupported as e:
+        why = str(e)
+        if not ds.extract_file:
+            why = f"This source was not read: {why}."
+        wb.issues.append(Issue("manual", ds.caption, f"{why} The table is created empty."))
+        return []
     files[ds.id] = f
-    if len(f.tables) != 1:
-        tables[ds.id] = None
-        wb.issues.append(Issue("manual", ds.caption, f"The extract holds {len(f.tables)} tables. Only single-table extracts are converted so far."))
-        return
+    if ds.related:
+        by_name = {str(t.name.unescaped): t for t in f.names}
+        for home, t in ds.related.items():
+            stored = workbook.bare("[" + (t.stored or "").rsplit("].[", 1)[-1].strip("[]") + "]")
+            if stored not in by_name:
+                wb.issues.append(Issue("manual", ds.caption, f"The extract has no table for {t.caption}. The table is created empty."))
+                return []
+            f.tables[home] = by_name[stored]
+    elif len(f.names) != 1:
+        wb.issues.append(Issue("manual", ds.caption, f"The extract holds {len(f.names)} tables and the workbook does not say how they are related."))
+        return []
     fields = Fields(wb)
     for flt in ds.filters:
         if flt.kind == "all":
             continue
         col = flt.field.column
         try:
+            if ds.related:
+                raise Unsupported("it filters related tables")
             if flt.kind == "unsupported" or fields.uses_param(ds.id, col):
                 raise Unsupported(flt.detail or "it reads a parameter")
             node = condition(F.Ref(col), flt, fields.type(ds.id, F.Ref(col)))
@@ -191,7 +219,13 @@ def read_source(ds, wb, hyper, work: Path, tables: dict, files: dict) -> None:
             wb.issues.append(Issue("info", ds.caption, f"The data source filter on [{fields.column(ds.id, col).caption}] was applied to the data."))
         except (Unsupported, F.FormulaError) as e:
             wb.issues.append(Issue("manual", ds.caption, f"The data source filter on [{col}] was not converted: {e}."))
-    tables[ds.id] = f.read()
+            ds.problem = ds.problem or "a data source filter was not converted"
+    found = links.prepare(ds, wb, f, fields) if ds.related and not ds.problem else []
+    if ds.problem:
+        wb.issues.append(Issue("manual", ds.caption, f"Its sheets are marked not converted because {ds.problem}."))
+    for home in ds.table_ids:
+        tables[(ds.id, home)] = f.read(home)
+    return found
 
 
 def expected_numbers(visuals, queries, wb, files, folder: Path, model, emit) -> dict[str, int]:
@@ -204,7 +238,7 @@ def expected_numbers(visuals, queries, wb, files, folder: Path, model, emit) -> 
             v.sql_problem = v.sql_problem or "the data is missing"
             continue
         try:
-            rows = source.query(v.sql.replace("{table}", str(source.tables[0])))
+            rows = source.query(re.sub(r"\{table:([^}]*)\}", lambda m: str(source.tables[m.group(1)]), v.sql))
         except Exception as e:  # the engine rejected the query: report it, keep going
             v.sql_problem = str(e).split("\n")[0][:200]
             continue

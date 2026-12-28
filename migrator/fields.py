@@ -27,6 +27,7 @@ class Fields:
         self.tree = lru_cache(None)(self._tree)
         self.uses_param = lru_cache(None)(self._uses_param)
         self.is_agg = lru_cache(None)(self._is_agg)
+        self.tables_of = lru_cache(None)(self._tables_of)
 
     def column(self, ds: str, name: str) -> Column:
         col = self.wb.datasources[ds].columns.get(name)
@@ -52,6 +53,26 @@ class Fields:
             step = F.Call("FLOOR", (F.Bin("/", F.Bin("-", x, peg), size),))
             return F.Bin("+", F.Bin("*", step, size), peg)
         raise F.FormulaError(f"'{col.calc_class}' fields are not supported yet")
+
+    def _tables_of(self, ds: str, name: str) -> frozenset[str]:
+        t = self.tree(ds, name)
+        return self.node_tables(ds, t) if t is not None else frozenset({self.column(ds, name).table})
+
+    def node_tables(self, ds: str, node) -> frozenset[str]:
+        """Ids of the related tables a formula reads."""
+        out = [self.tables_of(ds, r.name) for r in self._refs(ds, node) if not self.is_param(r)]
+        return frozenset().union(*out)
+
+    def home(self, ds: str, node) -> str:
+        """The one table whose rows a formula is worked out on."""
+        ids = self.wb.datasources[ds].table_ids
+        if len(ids) == 1:
+            return ids[0]
+        used = self.node_tables(ds, node)
+        if len(used) == 1 and "" not in used:
+            return next(iter(used))
+        raise F.FormulaError("one row of the formula reads fields from several related tables" if used
+                             else "it is not clear which related table the formula belongs to")
 
     def is_param(self, ref: F.Ref) -> bool:
         return ref.ds == "Parameters"

@@ -226,7 +226,7 @@ class ToDax:
             raise Unsupported(f"{n.kind} level-of-detail expressions depend on the sheet they are on")
         if self.f.node_uses_param(self.ds, n):
             raise Unsupported("a level-of-detail expression that reads a parameter")
-        table = quote_table(self.names.table(self.ds))
+        table = quote_table(self.names.table(self.ds, self.f.home(self.ds, n)))
         inner = self.agg(n.expr)
         if not n.dims:
             return f"CALCULATE({inner}, ALL({table}))"
@@ -409,7 +409,11 @@ class ToDax:
         name, arg = n.name, n.args[0]
         if self.f.node_is_agg(self.ds, arg):
             raise Unsupported(f"{name} of something that is already aggregated")
-        table = quote_table(self.names.table(self.ds))
+        table = quote_table(self.names.table(self.ds, self.f.home(self.ds, arg)))
+        if isinstance(arg, F.Ref) and self.type(arg) == "table":
+            if name != "COUNT":
+                raise Unsupported(f"{name} of a whole table")
+            return f"COUNTROWS({table})"
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.f.uses_param(self.ds, arg.name)
         inner = self.row(arg)
         if name == "ATTR":

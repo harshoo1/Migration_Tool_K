@@ -50,15 +50,17 @@ class Names:
         self.taken_tables: set[str] = set()
         self.taken: dict[str, set[str]] = {}
         self.taken_measures: set[str] = set()
-        self.tables = {ds.id: self.new_table(ds.caption) for ds in wb.datasources.values()}
+        self.wb, self.fields = wb, fields
+        self.tables = {(ds.id, i): self.new_table(ds.related[i].caption if i else ds.caption)
+                       for ds in wb.datasources.values() for i in ds.table_ids}
         self.param_tables = {p.name: self.new_table(p.caption) for p in wb.parameters.values()}
         self.columns: dict[tuple[str, str], str] = {}
         self.measure_for = None  # set by Model
         for ds in wb.datasources.values():
             for c in ds.columns.values():
-                if becomes_measure(fields, ds.id, c.name):
-                    continue  # named when the measure is made
-                self.columns[(ds.id, c.name)] = self.new_column(self.tables[ds.id], c.caption)
+                if c.datatype == "table" or becomes_measure(fields, ds.id, c.name):
+                    continue  # a row count, or named when the measure is made
+                self.columns[(ds.id, c.name)] = self.new_column(self.table_of(ds.id, c.name), c.caption)
         self.param_values = {p.name: self.new_measure(self.param_tables[p.name], p.caption + " value")
                              for p in wb.parameters.values()}
 
@@ -83,11 +85,18 @@ class Names:
         self.taken_measures.add(out.lower())
         return out
 
-    def table(self, ds: str) -> str:
-        return self.tables[ds]
+    def table(self, ds: str, home: str = "") -> str:
+        return self.tables[(ds, home or self.wb.datasources[ds].table_ids[0])]
+
+    def table_of(self, ds: str, name: str) -> str:
+        """The table a field lives in. Measures that read several go in the first."""
+        try:
+            return self.table(ds, self.fields.home(ds, F.Ref(name)))
+        except (F.FormulaError, RecursionError):
+            return self.table(ds)
 
     def column(self, ds: str, name: str) -> str:
-        return quote_table(self.tables[ds]) + quote_column(self.columns[(ds, name)])
+        return quote_table(self.table_of(ds, name)) + quote_column(self.columns[(ds, name)])
 
     def param_measure(self, name: str) -> str:
         return quote_column(self.param_values[name])
@@ -95,13 +104,14 @@ class Names:
 
 class Model:
     def __init__(self, wb: Workbook, tables: dict, helper=None):
-        """tables: data source id -> data.Table (or None when data is missing)."""
+        """tables: (data source, related table) -> data.Table, or None when data is missing."""
         self.wb, self.tables, self.helper = wb, tables, helper
+        self.links: dict[str, list] = {}  # data source -> checked relations, see links.py
         self.fields = Fields(wb)
         self.names = Names(wb, self.fields)
         self.names.measure_for = self.measure_for
         self.formulas: list[Formula] = []
-        self.calculated: dict[str, list[dict]] = {ds: [] for ds in wb.datasources}
+        self.calculated: dict[str, list[dict]] = {}
         self.measures: dict[str, list[dict]] = {}
         self.failed: dict[tuple[str, str], str] = {}
         self.by_key: dict = {}
@@ -112,6 +122,11 @@ class Model:
 
     def convert_all(self) -> None:
         for ds in self.wb.datasources.values():
+            if not self.missing(ds.id):
+                held = {(home, n) for home in ds.table_ids for n, _ in self.tables[(ds.id, home)].columns}
+                for c in ds.columns.values():
+                    if not c.is_calc and c.datatype != "table" and (c.table, c.remote or c.name) not in held:
+                        self.failed[(ds.id, c.name)] = "it is not in the data"
             for col in list(ds.columns.values()):
                 if col.is_calc:
                     self.convert(ds.id, col)
@@ -121,10 +136,16 @@ class Model:
             return
         self.done.add((ds, col.name))
         shown = col.formula if col.formula is not None else f"group of [{col.group_source}]"
-        rec = Formula(self.names.table(ds), col.caption, shown)
+        rec = Formula(self.names.table_of(ds, col.name), col.caption, shown)
         self.formulas.append(rec)
         try:
             tree = self.fields.tree(ds, col.name)
+            for n in F.walk(tree):  # fields it uses come first, so a failure is known here
+                if isinstance(n, F.Ref) and n.ds is None and self.fields.column(ds, n.name).is_calc:
+                    self.convert(ds, self.fields.column(ds, n.name))
+            bad = self.blocked(ds, tree)
+            if bad:
+                raise Unsupported(f"it uses [{bad}], which was not converted")
             agg = self.fields.is_agg(ds, col.name)
             t = ToDax(self.fields, self.names, ds)
             if agg:
@@ -132,11 +153,12 @@ class Model:
                 self.add_measure(ds, ("calc", ds, col.name), col.caption, rec.dax, col.fmt)
             else:
                 rec.dax = t.wrap(t.row(tree))
+                table = self.names.table(ds, self.fields.home(ds, tree))
                 if self.fields.uses_param(ds, col.name):
                     rec.status = "inline"
                     rec.notes.append("Reads a parameter, so it is worked out inside each measure and filter that uses it.")
                 else:
-                    self.add_column(ds, self.names.columns[(ds, col.name)], rec.dax, col.datatype, col.fmt)
+                    self.add_column(table, self.names.columns[(ds, col.name)], rec.dax, col.datatype, col.fmt)
             rec.notes += t.notes
             if t.notes and rec.status == "rule":
                 rec.status = "check"
@@ -147,7 +169,12 @@ class Model:
     def fallback(self, ds: str, col, rec: Formula, reason: str) -> None:
         """No rule fits: ask Claude Code if allowed, otherwise leave it visibly undone."""
         rec.notes.append(f"No rule: {reason}.")
-        answer = self.helper(self, ds, col, reason) if self.helper else None
+        try:
+            self.fields.home(ds, F.Ref(col.name))
+            clear = True
+        except (F.FormulaError, RecursionError):
+            clear = len(self.wb.datasources[ds].table_ids) == 1
+        answer = self.helper(self, ds, col, reason) if self.helper and clear else None
         if answer:
             rec.status, rec.dax = "claude", answer["dax"]
             rec.notes.append("Written by Claude Code and not proven. " + answer.get("why", ""))
@@ -155,9 +182,9 @@ class Model:
                 self.add_measure(ds, ("calc", ds, col.name), col.caption, rec.dax, col.fmt)
             else:
                 name = self.names.columns.setdefault(
-                    (ds, col.name), "") or self.names.new_column(self.names.table(ds), col.caption)
+                    (ds, col.name), "") or self.names.new_column(self.names.table_of(ds, col.name), col.caption)
                 self.names.columns[(ds, col.name)] = name
-                self.add_column(ds, name, rec.dax, col.datatype, col.fmt)
+                self.add_column(self.names.table_of(ds, col.name), name, rec.dax, col.datatype, col.fmt)
             return
         rec.status = "manual"
         self.failed[(ds, col.name)] = reason
@@ -176,15 +203,15 @@ class Model:
 
     # ---- adding things ------------------------------------------------------------
 
-    def add_column(self, ds: str, name: str, dax: str, kind: str, fmt: str | None = None) -> None:
+    def add_column(self, table: str, name: str, dax: str, kind: str, fmt: str | None = None) -> None:
         c = {"type": "calculated", "name": name, "dataType": DAX_TYPES.get(kind, "string"),
              "expression": lines(dax), "summarizeBy": "none"}
         if f := format_string(fmt, kind):
             c["formatString"] = f
-        self.calculated[ds].append(c)
+        self.calculated.setdefault(table, []).append(c)
 
-    def add_measure(self, ds: str, key, name: str, dax: str, fmt: str | None = None) -> str:
-        table = self.names.table(ds)
+    def add_measure(self, ds: str, key, name: str, dax: str, fmt: str | None = None, table: str | None = None) -> str:
+        table = table or (self.names.table_of(ds, key[2]) if key[0] == "calc" else self.names.table(ds))
         final = self.names.new_measure(table, name)
         m = {"name": final, "expression": lines(dax)}
         if f := format_string(fmt, "real"):
@@ -216,17 +243,18 @@ class Model:
         t = ToDax(self.fields, self.names, ds)
         dax = t.row(F.Call(fn, (F.Lit(part, "string"), F.Ref(name))))
         caption = f"{self.fields.column(ds, name).caption} ({derivation.replace('-Trunc', '')})"
-        final = self.names.new_column(self.names.table(ds), caption)
-        self.add_column(ds, final, dax, "integer" if fn == "DATEPART" else "date")
+        table = self.names.table_of(ds, name)
+        final = self.names.new_column(table, caption)
+        self.add_column(table, final, dax, "integer" if fn == "DATEPART" else "date")
         self.by_key[key] = final
         return final
 
-    def single_column(self, ds: str) -> str:
+    def single_column(self, table: str) -> str:
         """A column with one value, for charts that show only measures."""
-        key = ("single", ds)
+        key = ("single", table)
         if key not in self.by_key:
-            self.by_key[key] = self.names.new_column(self.names.table(ds), "All")
-            self.add_column(ds, self.by_key[key], '"All"', "string")
+            self.by_key[key] = self.names.new_column(table, "All")
+            self.add_column(table, self.by_key[key], '"All"', "string")
         return self.by_key[key]
 
     def alias_column(self, ds: str, name: str) -> str:
@@ -237,38 +265,47 @@ class Model:
             t = ToDax(self.fields, self.names, ds)
             arms = tuple((F.Bin("=", F.Ref(name), F.Lit(k, "string")), F.Lit(v, "string"))
                          for k, v in col.aliases.items())
-            final = self.names.new_column(self.names.table(ds), col.caption + " (display)")
-            self.add_column(ds, final, t.row(F.If(arms, F.Ref(name))), "string")
+            table = self.names.table_of(ds, name)
+            final = self.names.new_column(table, col.caption + " (display)")
+            self.add_column(table, final, t.row(F.If(arms, F.Ref(name))), "string")
             self.by_key[key] = final
         return self.by_key[key]
 
     # ---- output ---------------------------------------------------------------------
 
-    def data_columns(self, ds) -> list[tuple[str, str]]:
+    def missing(self, ds: str) -> bool:
+        return any(self.tables.get((ds, i)) is None for i in self.wb.datasources[ds].table_ids)
+
+    def data_columns(self, ds, home: str = "") -> list[tuple[str, str]]:
         """(Power BI name, kind) for each stored column, in data file order."""
-        table = self.tables.get(ds.id)
-        by_remote = {(c.remote or c.name): c for c in ds.columns.values() if not c.is_calc}
+        table = self.tables.get((ds.id, home))
+        stored = [c for c in ds.columns.values() if not c.is_calc and c.datatype != "table" and c.table == home]
+        by_remote = {(c.remote or c.name): c for c in stored}
         if table is None:
-            return [(self.names.columns[(ds.id, c.name)], c.datatype) for c in ds.columns.values() if not c.is_calc]
+            return [(self.names.columns[(ds.id, c.name)], c.datatype) for c in stored]
         out = []
         for name, kind in table.columns:
             c = by_remote.get(name)
             out.append((self.names.columns[(ds.id, c.name)] if c else
-                        self.names.new_column(self.names.table(ds.id), name), kind))
+                        self.names.new_column(self.names.table(ds.id, home), name), kind))
         return out
 
     def build(self) -> dict:
         tables, external = [], False
-        for ds in self.wb.datasources.values():
-            cols = self.data_columns(ds)
-            data = self.tables.get(ds.id)
+        self.stored = {}  # Power BI table -> what was written, for the totals check
+        hidden = {(m.table, m.column) for ks in self.links.values() for k in ks for m in k.made}
+        for ds, home in [(d, i) for d in self.wb.datasources.values() for i in d.table_ids]:
+            table = self.names.table(ds.id, home)
+            cols = self.data_columns(ds, home)
+            data = self.tables.get((ds.id, home))
             rows = data.rows if data else []
             m = embedded(cols, rows)
             if len(m) > EMBED_LIMIT:
                 external = True
-                file = re.sub(r"[^\w-]+", "_", self.names.table(ds.id)) + ".csv"
+                file = re.sub(r"[^\w-]+", "_", table) + ".csv"
                 self.external[file] = (cols, rows)
                 m = csv_source(cols, file)
+            self.stored[table] = (cols, m)
             urls = {n for d, n in self.wb.url_columns if d == ds.id}
             url_names = {self.names.columns[(ds.id, n)] for n in urls if (ds.id, n) in self.names.columns}
             columns = []
@@ -278,13 +315,18 @@ class Model:
                     c["formatString"] = "Short Date" if kind == "date" else "General Date"
                 if name in url_names:
                     c["dataCategory"] = "WebUrl"
+                if (home, name) in hidden:
+                    c["isHidden"] = True
                 columns.append(c)
-            tables.append(self.table(self.names.table(ds.id), columns + self.calculated[ds.id], m))
+            tables.append(self.table(table, columns + self.calculated.get(table, []), m))
         for p in self.wb.parameters.values():
             tables.append(self.param_table(p))
         model = {"culture": "en-US", "defaultPowerBIDataSourceVersion": "powerBI_V3",
                  "sourceQueryCulture": "en-US", "tables": tables,
                  "annotations": [{"name": "__PBI_TimeIntelligenceEnabled", "value": "0"}]}
+        relationships = [r for ds, ks in self.links.items() for k in ks for r in k.tmsl(self, ds)]
+        if relationships:
+            model["relationships"] = relationships
         if external:
             model["expressions"] = [{"name": "DataFolder", "kind": "m", "expression":
                                      '"C:\\\\data" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]'}]
@@ -397,11 +439,18 @@ def case_clashes(table, limit: int = 3) -> list[str]:
 def data_issues(wb: Workbook, tables: dict) -> list[Issue]:
     out = []
     for ds in wb.datasources.values():
-        t = tables.get(ds.id)
-        if t is None:
-            continue
+        for home in ds.table_ids:
+            t = tables.get((ds.id, home))
+            if t is not None:
+                out += table_issues(ds.related[home].caption if home else ds.caption, t)
+    return out
+
+
+def table_issues(where: str, t) -> list[Issue]:
+    out = []
+    if t:
         for c in case_clashes(t):
-            out.append(Issue("check", ds.caption, f"Power BI treats these values as the same text ({c})."))
+            out.append(Issue("check", where, f"Power BI treats these values as the same text ({c})."))
         for s in t.skipped:
-            out.append(Issue("manual", ds.caption, f"Column '{s}' has a type Power BI cannot hold (such as a map shape)."))
+            out.append(Issue("manual", where, f"Column '{s}' has a type Power BI cannot hold (such as a map shape)."))
     return out

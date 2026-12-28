@@ -49,23 +49,34 @@ class HyperFile:
         shutil.copyfile(path, copy)
         copy.chmod(0o600)
         self.conn = Connection(hyper.endpoint, str(copy))
+        self.made: list[str] = []
         names = [t for s in self.conn.catalog.get_schema_names()
                  for t in self.conn.catalog.get_table_names(s)]
-        self.tables = names
+        self.names = names
+        self.tables = {"": names[0]} if len(names) == 1 else {}  # related table id -> table
+
+    def add_column(self, home: str, name: str, sql: str) -> None:
+        """Add a worked-out column. Only the copy is changed."""
+        new = f'"public".{quote(f"with key {len(self.made)}")}'
+        self.made.append(new)
+        self.conn.execute_command(f"CREATE TABLE {new} AS SELECT *, {sql} AS {quote(name)} FROM {self.tables[home]} AS {quote(home)}")
+        self.tables[home] = new
 
     def keep(self, condition: str) -> None:
         """Drop rows a data source filter removes. Only the copy is changed."""
-        self.conn.execute_command(f"DELETE FROM {self.tables[0]} WHERE ({condition}) IS NOT TRUE")
+        self.conn.execute_command(f"DELETE FROM {self.tables['']} WHERE ({condition}) IS NOT TRUE")
 
-    def read(self) -> Table:
-        d = self.conn.catalog.get_table_definition(self.tables[0])
+    def read(self, home: str = "") -> Table:
+        columns = self.conn.execute_query(f"SELECT * FROM {self.tables[home]} LIMIT 0")
+        d = columns.schema
+        columns.close()
         keep, skipped = [], []
         for c in d.columns:
             kind = KINDS.get(c.type.tag)
             (keep if kind else skipped).append((c.name.unescaped, kind) if kind else c.name.unescaped)
         names = ", ".join(quote(n) for n, _ in keep)
         rows = [[plain(v) for v in r] for r in
-                self.conn.execute_list_query(f"SELECT {names} FROM {self.tables[0]}")]
+                self.conn.execute_list_query(f"SELECT {names} FROM {self.tables[home]}")]
         return Table(keep, rows, skipped)
 
     def query(self, sql: str) -> list[list]:
