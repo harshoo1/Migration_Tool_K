@@ -33,9 +33,13 @@ jobs:
       - name: Install Analysis Services (Developer edition, tests only)
         timeout-minutes: 25
         run: |
-          choco install sql-server-2022 -y --no-progress --params "'/FEATURES=AS /ASSERVERMODE=TABULAR /INSTANCENAME=CHECK /ASSYSADMINACCOUNTS=BUILTIN\Administrators'"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $file = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter msmdsrv.port.txt | Select-Object -First 1
+          choco install sql-server-2022 -y --no-progress --params "'/FEATURES=AS /ASSERVERMODE=TABULAR /INSTANCENAME=CHECK /ASSYSADMINACCOUNTS=BUILTIN\Administrators'" 2>&1 | Tee-Object work/install.txt
+          $code = $LASTEXITCODE
+          if ($code) {
+            Get-ChildItem 'C:\Program Files\Microsoft SQL Server\*\Setup Bootstrap\Log' -Recurse -Filter Summary.txt -ErrorAction SilentlyContinue | Get-Content | Add-Content work/install.txt
+            exit $code
+          }
+          $file = Get-ChildItem 'C:\Program Files\Microsoft SQL Server' -Recurse -Filter msmdsrv.port.txt -ErrorAction SilentlyContinue | Select-Object -First 1
           $port = (Get-Content $file.FullName -Raw) -replace '\D', ''
           "SERVER=localhost:$port" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Load the model and run every query
@@ -62,7 +66,7 @@ jobs:
         if: always()
         run: |
           New-Item -ItemType Directory -Force save | Out-Null
-          Copy-Item work/*.md, work/*.json, work/*.xml, work/answers save -Recurse -Exclude load.json -ErrorAction SilentlyContinue
+          Copy-Item work/*.md, work/*.json, work/*.xml, work/*.txt, work/answers save -Recurse -Exclude load.json -ErrorAction SilentlyContinue
           "commit $env:GITHUB_SHA, job ${{ job.status }}" | Out-File save/RUN.txt -Encoding utf8
           cd save
           git init -q -b numbers-check
