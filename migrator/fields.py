@@ -47,9 +47,12 @@ class Fields:
             return F.If(tuple(
                 (F.In(src, tuple(F.Lit(v, "string") for v in values)), F.Lit(label, "string"))
                 for label, values in col.groups), src)
-        if col.calc_class == "bin" and col.bin_size:
-            x, size = F.parse(col.formula), F.Lit(float(col.bin_size), "real")
-            peg = F.Lit(float(col.bin_peg or 0), "real")
+        p = self.wb.parameters.get(col.bin_param) if col.bin_param else None
+        bin_size = float(col.bin_size or (p.value if p else 0) or 0)
+        if col.calc_class == "bin" and bin_size > 0:
+            def number(v: float):
+                return F.Lit(int(v), "integer") if v.is_integer() else F.Lit(v, "real")
+            x, size, peg = F.parse(col.formula), number(bin_size), number(float(col.bin_peg or 0))
             step = F.Call("FLOOR", (F.Bin("/", F.Bin("-", x, peg), size),))
             return F.Bin("+", F.Bin("*", step, size), peg)
         raise F.FormulaError(f"'{col.calc_class}' fields are not supported yet")

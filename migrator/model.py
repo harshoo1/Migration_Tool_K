@@ -27,6 +27,8 @@ class Column:
     groups: list[tuple[str, list[str]]] = field(default_factory=list)
     bin_size: str | None = None
     bin_peg: str | None = None
+    bin_param: str | None = None  # parameter that sets the bin size
+    sorted: bool = False  # has its own default order
     aliases: dict[str, str] = field(default_factory=dict)
     fmt: str | None = None
     remote: str | None = None  # column name in the data file
@@ -94,6 +96,15 @@ class DataSource:
 
 
 @dataclass(frozen=True)
+class TableCalc:
+    """A quick table calculation, such as percent of total."""
+
+    kind: str  # PctTotal, CumTotal
+    direction: str  # Rows (across), Columns (down), Table, Field, ...
+    along: tuple[str, ...] = ()  # names of the fields it runs along, for direction Field
+
+
+@dataclass(frozen=True)
 class Instance:
     """One field as used on a sheet: a column plus an aggregation or date part."""
 
@@ -102,6 +113,7 @@ class Instance:
     derivation: str = "None"
     type: str = "nominal"
     table_calc: bool = False
+    calc: TableCalc | None = None  # filled when the table calculation is one we know
     special: str | None = None  # measure_names, measure_values, generated
 
 
@@ -136,9 +148,11 @@ class Worksheet:
     filters: list[Filter]
     title: list[TextRun] | None
     folded: bool = False
+    sorted: bool = False
     ref_lines: list[dict] = field(default_factory=list)
     colors: dict[str, dict[str, str]] = field(default_factory=dict)
     gradient: dict | None = None
+    names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
 
 
 @dataclass

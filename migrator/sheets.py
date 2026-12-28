@@ -9,13 +9,13 @@ Every sheet ends up in exactly one state:
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from . import formula as F
 from . import links
 from .data import quote
 from .model import Instance, TextRun, Worksheet
-from .semantic import DATE_PARTS, DATE_TRUNCS, Model
+from .semantic import DATE_PARTS, DATE_TRUNCS, Model, fixed_bin
 from .to_dax import ToDax, Unsupported, quote_column, quote_table
 from .to_sql import ToSql
 from .workbook import FIELD, ROWS_OF, bare
@@ -38,6 +38,7 @@ class Field:
     column: str = ""  # Tableau column it came from
     sql: str | None = None
     homes: frozenset = frozenset()  # related tables it reads
+    calc: tuple | None = None  # (kind, fields it runs along, fields it restarts for)
 
     @property
     def ref(self) -> str:
@@ -117,6 +118,7 @@ class SheetConverter:
         self.filters()
         self.layout()
         self.title()
+        self.calcs_fit()
         self.across_tables()
         self.expected()
         return v
@@ -144,11 +146,13 @@ class SheetConverter:
             return None
         try:
             if i.table_calc:
-                raise Unsupported("a quick table calculation (such as running total or percent of total)")
+                return self.quick_calc(i)
             col = self.m.fields.column(i.ds, i.column)
             bad = self.m.blocked(i.ds, F.Ref(i.column))
             if bad:
                 raise Unsupported(f"[{bad}] could not be converted")
+            if col.bin_param and fixed_bin(self.m.wb, col) not in self.v.notes:
+                self.v.check(fixed_bin(self.m.wb, col))
             if self.is_measure(i):
                 return self.measure(i, col)
             if i.derivation != "None" and i.derivation not in DATE_PARTS and i.derivation not in DATE_TRUNCS:
@@ -196,6 +200,76 @@ class SheetConverter:
         base = col.caption if fn is None else f"{AGG_WORDS.get(fn, fn)} {col.caption}"
         kind = self.m.fields.type(self.ds, node)
         return self.gated(node, base, col.caption, kind, col.fmt, i.column)
+
+    # ---- table calculations ------------------------------------------------------
+
+    def runs_along(self, c) -> tuple[list[Instance], list[Instance]]:
+        """Split the sheet's fields into those a calculation runs along and those it restarts for."""
+        def dims(items):
+            return list(dict.fromkeys(i for i in items if not i.special and not self.is_measure(i)))
+        rows, cols = dims(self.ws.rows), dims(self.ws.cols)
+        marks = [i for i in dims(e for _, e in self.ws.encodings) if i not in rows + cols]
+        if c.direction == "Field":
+            every = rows + cols + marks
+            along = [i for i in every if self.instance_name(i) in c.along]
+            if len(along) != len(c.along):
+                raise Unsupported("a table calculation along a field that is not on the sheet")
+        elif marks:
+            if rows or cols:
+                raise Unsupported("a table calculation on a sheet that is also split by colour or detail")
+            every = along = marks
+        else:
+            every = rows + cols
+            along = {"Rows": cols, "Columns": rows, "Table": every}.get(c.direction)
+            if along is None:
+                raise Unsupported("a table calculation that restarts in each pane or cell")
+        if not along:
+            raise Unsupported("a table calculation with no field to run along")
+        return along, [i for i in every if i not in along]
+
+    def instance_name(self, i: Instance) -> str | None:
+        return self.ws.names.get(i)
+
+    def quick_calc(self, i: Instance) -> Field:
+        """Percent of total, or a running total."""
+        c = i.calc
+        if c is None:
+            raise Unsupported("a table calculation other than percent of total or running total")
+        if self.many:
+            raise Unsupported("a table calculation over related tables")
+        base = self.field(replace(i, table_calc=False, calc=None))
+        if base is None:
+            raise Unsupported("its number could not be converted")
+        along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
+        if None in along + rest:
+            raise Unsupported("a table calculation over a field that was not converted")
+        if c.kind == "PctTotal":
+            clear = ", ".join(f"ALLSELECTED({f.ref})" for f in along)
+            dax = f"DIVIDE({base.ref}, CALCULATE({base.ref}, {clear}))"
+            name, fmt = f"Percent of total {base.label}", "p0.00%"
+        else:
+            d, col = along[0], self.m.fields.column(self.ds, along[0].column)
+            if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime") or col.aliases:
+                raise Unsupported("a running total along text or along several fields, because the order can differ")
+            if self.ws.sorted or col.sorted:
+                raise Unsupported("a running total on a sheet with its own sort order")
+            if i.derivation not in ("Sum", "Count"):
+                raise Unsupported("a running total of something other than a sum or count")
+            dax = (f"VAR _last = MAX({d.ref})\nRETURN\n    IF(NOT ISBLANK({base.ref}), "
+                   f"CALCULATE({base.ref}, FILTER(ALLSELECTED({d.ref}), {d.ref} <= _last)))")
+            name, fmt = f"Running total {base.label}", self.m.fields.column(self.ds, i.column).fmt
+        key = ("quick", c.kind, base.name, tuple(f.ref for f in along))
+        if key not in self.m.by_key:
+            self.m.add_measure(self.ds, key, name, dax, fmt, base.table)
+        spec = (c.kind, tuple(f.ref for f in along), tuple(f.ref for f in rest))
+        return Field(base.table, self.m.by_key[key], True, name, "real", i.column, base.sql, base.homes, spec)
+
+    def calcs_fit(self) -> None:
+        """A table calculation is right only if the visual shows exactly the fields it was built for."""
+        shown = {f.ref for f in self.v.fields() if not f.measure}
+        for f in self.v.fields():
+            if f.calc and set(f.calc[1]) | set(f.calc[2]) != shown and self.v.status != "manual":
+                self.v.manual("A table calculation runs over fields that this visual does not show.")
 
     def gated(self, node, name: str, label: str, kind: str, fmt=None, column: str = "") -> Field:
         """A measure that also applies the sheet's parameter-driven filters."""
@@ -319,7 +393,11 @@ class SheetConverter:
             (r_mea if any(i.special == "measure_values" for i in ws.rows) else c_mea).extend(values)
         marks = set(ws.marks)
 
-        if not r_mea and not c_mea:
+        if marks == {"Pie"} and enc.get("wedge-size") and not r_mea and not c_mea:
+            if r_dim or c_dim:
+                v.manual("Several pies on one sheet are not converted yet.")
+            self.chart(enc["wedge-size"], [], [], enc, True, marks)
+        elif not r_mea and not c_mea:
             self.text_table(r_dim, c_dim, enc, values)
         elif r_mea and c_mea:
             self.scatter(r_mea, c_mea, r_dim + c_dim, enc)
@@ -339,7 +417,7 @@ class SheetConverter:
     def add(self, role: str, *instances) -> None:
         have = self.v.roles.setdefault(role, [])
         for i in instances:
-            f = i if isinstance(i, Field) else self.field(i)
+            f = i if i is None or isinstance(i, Field) else self.field(i)  # None: already reported
             if f and (f.table, f.name) not in [(h.table, h.name) for h in have]:
                 have.append(f)
 
@@ -434,6 +512,17 @@ class SheetConverter:
         v = self.v
         color = [i for i in enc.get("color", []) if not self.is_measure(i)]
         series = color[:1]
+        if len(color) < len(enc.get("color", [])):
+            v.looks.append("Colours that follow a number are not carried over.")
+        placed = {(i.column, i.derivation) for i in dims + other + series}
+        split = [i for t in ("lod", "text", "shape", "size", "color") for i in enc.get(t, [])
+                 if not self.is_measure(i) and (i.column, i.derivation) not in placed]
+        if split:
+            note = "Tableau splits these marks by another field, which is left out here."
+            if all(m.derivation in ("Sum", "Count") for m in measures) and marks <= {"Automatic", "Bar", "Area"}:
+                v.check(note + " The totals are the same.")
+            else:
+                v.manual(note)
         category = [i for i in dims if (i.column, i.derivation) not in {(c.column, c.derivation) for c in series}]
         nested = len(category) < len(dims)  # the colour is also an axis level: side by side bars
         dated = any(i.derivation in DATE_PARTS or i.derivation in DATE_TRUNCS or
@@ -486,7 +575,11 @@ class SheetConverter:
     def tooltips(self, enc) -> None:
         if self.v.type in ("tableEx", "pivotTable"):
             return
-        self.add("Tooltips", *[i for i in enc.get("tooltip", []) if self.is_measure(i)])
+        shown = [f.ref for f in self.v.fields()]
+        labels = [f for f in (self.field(i) for i in enc.get("text", []) if self.is_measure(i)) if f and f.ref not in shown]
+        if labels and self.v.type != "scatterChart":
+            self.v.looks.append("The number written on the chart is in the tooltip instead.")
+        self.add("Tooltips", *labels, *[i for i in enc.get("tooltip", []) if self.is_measure(i)])
         if not self.v.roles["Tooltips"]:
             self.v.roles.pop("Tooltips")
 
@@ -610,11 +703,43 @@ class SheetConverter:
             except Unsupported as e:
                 v.sql_problem = str(e)
             return
+        if any(f.calc for f in fields):
+            v.sql = self.calc_sql(fields)
+            return
         select = ", ".join(f"{f.sql} AS c{n}" for n, f in enumerate(fields))
         groups = [str(n + 1) for n, f in enumerate(fields) if not f.measure]
         where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
         group = f" GROUP BY {', '.join(groups)} ORDER BY {', '.join(groups)}" if groups else ""
         v.sql = f"SELECT {select} FROM {{table:}}{where}{group}"
+
+    def calc_sql(self, fields) -> str:
+        """Expected numbers for table calculations, worked out after the sheet's own totals."""
+        where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
+
+        def totals(dims, measures):
+            cols = [f"{f.sql} AS c{n}" for n, f in dims + measures]
+            by = f" GROUP BY {', '.join(str(k + 1) for k in range(len(dims)))}" if dims else ""
+            return f"(SELECT {', '.join(cols)} FROM {{table:}}{where}{by})"
+        dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
+        source = totals(dims, [(n, f) for n, f in enumerate(fields) if f.measure]) + " AS b"
+        out = []
+        for n, f in enumerate(fields):
+            value = f"b.c{n}"
+            if f.calc:
+                kind, along, rest = f.calc
+                part = [(k, d) for k, d in dims if d.ref in rest]
+                if kind == "PctTotal":
+                    on = " AND ".join(f"b.c{k} IS NOT DISTINCT FROM t{n}.c{k}" for k, _ in part) or "TRUE"
+                    source += f" LEFT JOIN {totals(part, [(n, f)])} AS t{n} ON {on}"
+                    value = f"cast({value} as double precision) / nullif(t{n}.c{n}, 0)"
+                else:
+                    order = next(k for k, d in dims if d.ref in along)
+                    restart = f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)} " if part else ""
+                    value = (f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({restart}ORDER BY b.c{order} "
+                             "NULLS FIRST ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END")
+            out.append(f"{value} AS c{n}")
+        order = f" ORDER BY {', '.join(str(n + 1) for n, _ in dims)}" if dims else ""
+        return f"SELECT {', '.join(out)} FROM {source}{order}"
 
     def check_query(self, v: Visual) -> str:
         """A DAX query that returns the same table from Power BI."""

@@ -9,7 +9,7 @@ from lxml import etree
 
 from .model import (
     Column, Dashboard, DataSource, Filter, Instance, Issue, Parameter, TextRun,
-    Relation, Table, Workbook, Worksheet, Zone,
+    Relation, Table, TableCalc, Workbook, Worksheet, Zone,
 )
 from .package import InputProblem
 
@@ -155,6 +155,12 @@ class _Reader:
         self.related(ds, d)
         for c in d.findall("column"):
             self.column(ds, c)
+        for s in d.iter("sort", "computed-sort", "manual-sort"):
+            m = FIELD.search(s.get("column") or "")
+            name = m.group(2) if m else bare(s.get("column"))
+            name = re.sub(r"^[a-z]+:(.*):[a-z]+$", r"\1", name)
+            if name in ds.columns:
+                ds.columns[name].sorted = True
         ds.filters = [f for f in (self.filter(x, {}, ds.id) for x in d.findall("filter")) if f]
 
     def related(self, ds: DataSource, d) -> None:
@@ -223,8 +229,9 @@ class _Reader:
         elif col.calc_class == "bin":
             col.formula = k.get("formula")
             col.bin_size, col.bin_peg = k.get("size"), k.get("peg", "0")
+            m = FIELD.search(k.get("size-parameter") or "")
             if k.get("size-parameter"):
-                col.bin_size = None
+                col.bin_size, col.bin_param = None, m.group(2) if m else None
 
     # ---- sheets -------------------------------------------------------
 
@@ -235,7 +242,7 @@ class _Reader:
                 out[(dep.get("datasource"), bare(ci.get("name")))] = Instance(
                     dep.get("datasource"), bare(ci.get("column")),
                     ci.get("derivation", "None"), ci.get("type", "nominal"),
-                    ci.find("table-calc") is not None)
+                    ci.find("table-calc") is not None, table_calc(ci.findall("table-calc")))
         return out
 
     def field(self, ref: str, known) -> Instance | None:
@@ -353,6 +360,7 @@ class _Reader:
             marks, encodings, [f for f in (self.filter(x, known) for x in t.findall("view/filter")) if f],
             self.runs(title, known) if title is not None else None, ref_lines=refs,
             folded=any(e.get("fold") == "true" for e in t.iter("encoding")))
+        sheet.names = {i: n for (_, n), i in known.items()}
         for e in list(t.iter("encoding")) + list(self.xml.findall("datasources/datasource//style-rule[@element='mark']/encoding")):
             if e.get("attr") != "color":
                 continue
@@ -368,7 +376,8 @@ class _Reader:
         sheet.colors = {
             by_name.get(k) or re.sub(r"^[a-z]+:(.*):[a-z]+$", r"\1", k): v
             for k, v in sheet.colors.items()}
-        if t.find("view/computed-sort") is not None or t.find("view/sort") is not None:
+        if any("sort" in str(e.tag) and e.tag != "natural-sort" for e in t.find("view").iter()):
+            sheet.sorted = True
             self.issue("check", name, "This sheet has a custom sort order. Check the order in Power BI.")
         return sheet
 
@@ -421,6 +430,22 @@ class _Reader:
             else:
                 self.issue("manual", a.get("caption") or a.get("name") or "action",
                            "This dashboard action is not converted yet. Power BI cross-filters visuals by default.")
+
+
+def table_calc(nodes) -> TableCalc | None:
+    """Read a quick table calculation. None if any setting on it is unfamiliar."""
+    if len(nodes) != 1:
+        return None
+    n = nodes[0]
+    along = [n.get("ordering-field")] if n.get("ordering-field") else []
+    along += [o.get("field") for o in n.findall("order")]
+    names = [FIELD.search(a or "") for a in along]
+    if (n.get("type") not in ("PctTotal", "CumTotal") or n.get("aggregation", "Sum") != "Sum"
+            or set(n.attrib) - {"type", "aggregation", "ordering-type", "ordering-field"}
+            or any(c.tag != "order" for c in n) or None in names
+            or (n.get("ordering-type") == "Field") != bool(names)):
+        return None
+    return TableCalc(n.get("type"), n.get("ordering-type"), tuple(dict.fromkeys(m.group(2).replace("]]", "]") for m in names)))
 
 
 def members(g) -> list[str | None] | None:

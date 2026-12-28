@@ -55,6 +55,12 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 - **Parameters.** Power BI columns are fixed at refresh, so formulas that read a parameter are worked out inside measures instead.
 - **Names.** Power BI treats `NAME` and `Name` as the same. The sample has both in one table, so names are made unique.
 
+## How table calculations and bins are converted
+
+- **Percent of total** and **running total** are converted when it is certain which fields they run along: the sheet's rows, columns, whole table, or named fields. A running total must follow a number or a date.
+- A sheet is refused when the direction is unclear, for example across a chart that is also split by colour, or when the visual does not show the same fields.
+- **Bins** become columns. A bin sized by a parameter is fixed at the saved size, and the sheet is marked "Check".
+
 ## When Claude Code is used
 
 It is called only if it is installed, signed in and ticked in the window. It gets the formula, field names and types, and the skill file `.claude/skills/tableau-to-dax`. It never gets rows of data, and it runs without tools. An answer that names a field that does not exist is rejected.
@@ -89,11 +95,11 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 
 ## Not converted yet
 
-- Table calculations (running total, rank, percent of total), INCLUDE and EXCLUDE
+- Table calculations other than quick percent of total and running total (rank, difference, moving average, and those typed as formulas), INCLUDE and EXCLUDE
 - Blends
 - Row formulas that mix fields of two related tables, relationships other than equal fields, filters on a related data source
 - Files combined by a union or pivot, custom SQL, the Data Interpreter, named Excel ranges
-- Clusters, and bins whose size is a parameter
+- Clusters
 - Live database connections
 - Maps, Gantt and density charts, stories, most dashboard actions
 - Filters on totals, top N and relative dates
@@ -108,6 +114,6 @@ The phases and their gates are in the [project plan](https://claude.ai/artifact/
 | 2. Test bench | Expected numbers and comparison queries are produced. Running them in Power BI online is not built |
 | 3. One simple workbook, end to end | Built on the sample. Microsoft's report validator (preview) finds no errors in it. The gate is open: it has not been opened in Power BI |
 | 4. Data and model | Extracts, Excel and CSV files, joins, related tables, missing files and data totals done. Database connections, unions and pivots are not. The gate is open: nothing was refreshed in Power BI |
-| 5. Formulas | Row, aggregate, FIXED and parameter formulas done. Table calculations are not |
+| 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, percent of total and running total done. Other table calculations are not |
 | 6. Visuals and dashboards | Common charts, tables, filters and layout done. Maps, actions and stories are not |
 | 7 and 8 | Not started |

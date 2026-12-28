@@ -140,6 +140,9 @@ class Model:
         self.formulas.append(rec)
         try:
             tree = self.fields.tree(ds, col.name)
+            if col.bin_param:
+                rec.status = "check"
+                rec.notes.append(fixed_bin(self.wb, col))
             for n in F.walk(tree):  # fields it uses come first, so a failure is known here
                 if isinstance(n, F.Ref) and n.ds is None and self.fields.column(ds, n.name).is_calc:
                     self.convert(ds, self.fields.column(ds, n.name))
@@ -359,6 +362,11 @@ class Model:
         rows = [[v.strip("#") if kind in ("date", "datetime") else v] for v in values]
         return self.table(table, [{"name": name, "dataType": DAX_TYPES.get(kind, "string"),
                                    "sourceColumn": name, "summarizeBy": "none"}], embedded([(name, kind)], rows))
+
+
+def fixed_bin(wb: Workbook, col) -> str:
+    p = wb.parameters[col.bin_param]
+    return f"The groups of [{col.caption}] are fixed at the saved size of {p.value}. Changing [{p.caption}] in Power BI does not change them."
 
 
 def cast(v: str, kind: str):
