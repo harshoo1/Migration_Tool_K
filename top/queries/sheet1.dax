@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    FILTER(ALL('D'[Place of Item by SUM(Sales)]), ((NOT ISBLANK('D'[Place of Item by SUM(Sales)]) && 'D'[Place of Item by SUM(Sales)] >= 1) && (NOT ISBLANK('D'[Place of Item by SUM(Sales)]) && 'D'[Place of Item by SUM(Sales)] <= 2))),
+    FILTER(ALL('D'[Year]), (('D'[Year] == 2020))),
+    "Sales 1", [Sum of Sales]
+)
