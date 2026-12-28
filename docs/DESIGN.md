@@ -1,0 +1,97 @@
+# System design: Tableau to Power BI
+
+One click turns a Tableau workbook into a Power BI project, with a report saying what was converted, what needs checking and what could not be done.
+
+## Principles
+
+1. **Rules first.** Fixed code does the conversion, so the same workbook always gives the same result.
+2. **Refuse, don't guess.** A formula is fully understood or marked "Not converted". Nothing is half-translated.
+3. **Claude Code fills gaps only.** It sees a formula when no rule fits. Its answer is checked and labelled unproven.
+4. **Converted is not proven.** A sheet counts as accurate only after its numbers were compared in Power BI.
+
+## What happens after the click
+
+| Step | What it does | Code |
+|---|---|---|
+| 1. Find the workbook | Takes a file, a folder of workbooks, or a link | `package.py` |
+| 2. Read the workbook | Unpacks it and reads fields, formulas, sheets, filters, layout | `workbook.py` |
+| 3. Read the data | Opens the binary data files | `data.py` |
+| 4. Convert the formulas | Tableau formula to DAX, by rule, then Claude Code if allowed | `formula.py`, `to_dax.py`, `claude_bridge.py` |
+| 5. Convert the sheets | Picks a visual, places fields, carries filters over | `sheets.py` |
+| 6. Work out expected numbers | Asks Tableau's own data engine for each sheet's numbers | `to_sql.py` |
+| 7. Write the project | Data model, pages, visuals, images | `semantic.py`, `report.py` |
+| 8. Check the files | Validates every file and every name used in a formula | `check.py` |
+
+## How each file is read
+
+Files are recognised by their first bytes, not by their extension.
+
+| File | What it is | How it is read |
+|---|---|---|
+| `.twbx` | Zip package | Unpacked into the work folder; unsafe paths refused |
+| `.twb` | XML | Parsed directly |
+| `.hyper` | Tableau's binary database | Tableau's official Hyper API, on a copy, so values are exact |
+| `.tde` | Older binary format | Not readable outside Tableau: the report says to save it again in Tableau |
+| Images | PNG, JPG | Copied into the report |
+| Result cache | Tableau's saved query results | Not converted. The sample's cache is used in the tests to confirm our numbers |
+
+## How formulas are converted
+
+The formula becomes a tree, and the tree becomes DAX. The two languages differ in ways that change numbers without any error, so these are handled on purpose:
+
+- **Null.** In Tableau, null + 1 is null. In DAX it is 1. Every value that can be null is guarded.
+- **Text.** Tableau compares text exactly. DAX ignores case. Exact functions are used, and data that differs only by case is reported.
+- **Parameters.** Power BI columns are fixed at refresh, so formulas that read a parameter are worked out inside measures instead.
+- **Names.** Power BI treats `NAME` and `Name` as the same. The sample has both in one table, so names are made unique.
+
+## When Claude Code is used
+
+It is called only if it is installed, signed in and ticked in the window. It gets the formula, field names and types, and the skill file `.claude/skills/tableau-to-dax`. It never gets rows of data, and it runs without tools. An answer that names a field that does not exist is rejected.
+
+## The window
+
+A small local page, opened as an app window in Chrome or Edge, or in the default browser. It asks for the dashboard and the results folder, then shows the eight steps and a live log. Only this computer can reach it.
+
+## What comes out
+
+| Item | Use |
+|---|---|
+| `<name>.pbip` | Open this in Power BI Desktop |
+| `<name>.Report`, `<name>.SemanticModel` | The report and data model as text files |
+| `MIGRATION_REPORT.md` | Status of every sheet and formula |
+| `checks/` | Expected numbers for each sheet, and the query that returns the same table from Power BI |
+| `_work/` | Background files: the unpacked workbook, what was read, Claude's answers |
+
+Data is packed inside the model, so the report needs no file paths or gateway. Very large tables are written as CSV files instead.
+
+## When something is missing
+
+| Problem | What the tool does |
+|---|---|
+| Data file missing, damaged or `.tde` | Creates the table empty, marks its sheets "Not converted" |
+| Live connection without an extract | Same, and asks for an extract |
+| Formula with no rule | Asks Claude Code, or marks it "Not converted" along with every sheet that uses it |
+| Filter it cannot convert | Marks the sheet "Not converted", because its numbers would be wrong |
+| Damaged workbook or a link that needs sign-in | Stops with a message saying what to do |
+
+## Not converted yet
+
+- Table calculations (running total, rank, percent of total), INCLUDE and EXCLUDE
+- Blends, and extracts that hold several related tables, which is common in workbooks from Tableau 2020.2 onwards
+- Live database connections
+- Maps, Gantt and density charts, stories, most dashboard actions
+- Filters on totals, top N and relative dates
+- Reference lines worked out from data
+
+## Where this stands in the plan
+
+The phases and their gates are in the [project plan](https://claude.ai/artifact/Y5AJ5hsbRqKAoEa4vJ9SA9).
+
+| Plan phase | State |
+|---|---|
+| 2. Test bench | Expected numbers and comparison queries are produced. Running them in Power BI online is not built |
+| 3. One simple workbook, end to end | Built on the sample. Microsoft's report validator (preview) finds no errors in it. The gate is open: it has not been opened in Power BI |
+| 4. Data and model | Single-table extracts and missing files done. Related tables and live connections are not |
+| 5. Formulas | Row, aggregate, FIXED and parameter formulas done. Table calculations are not |
+| 6. Visuals and dashboards | Common charts, tables, filters and layout done. Maps, actions and stories are not |
+| 7 and 8 | Not started |
