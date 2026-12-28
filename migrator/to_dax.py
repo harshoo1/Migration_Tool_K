@@ -140,6 +140,8 @@ class ToDax:
     def value(self, n, agg: bool) -> str:
         if isinstance(n, F.Lit):
             return self.literal(n)
+        if isinstance(n, F.Given):
+            return n.dax
         if isinstance(n, F.Ref):
             return self.ref(n, agg)
         if self.type(n) == "boolean" and not isinstance(n, (F.If, F.Lod)) and not (

@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tableauhyperapi import Connection, HyperProcess, Telemetry, TypeTag
+from tableauhyperapi import Connection, HyperProcess, Inserter, Persistence, TableDefinition, Telemetry, TypeTag
 
 KINDS = {
     TypeTag.BOOL: "boolean", TypeTag.SMALL_INT: "integer", TypeTag.INT: "integer",
@@ -50,6 +50,7 @@ class HyperFile:
         copy.chmod(0o600)
         self.conn = Connection(hyper.endpoint, str(copy))
         self.made: list[str] = []
+        self.lent: dict = {}
         names = [t for s in self.conn.catalog.get_schema_names()
                  for t in self.conn.catalog.get_table_names(s)]
         self.names = names
@@ -81,6 +82,21 @@ class HyperFile:
 
     def query(self, sql: str) -> list[list]:
         return [[plain(v) for v in r] for r in self.conn.execute_list_query(sql)]
+
+    def borrow(self, other: HyperFile, sql: str) -> str:
+        """Copy the answer of a query on another file into a temporary table here."""
+        key = (id(other), sql)
+        if key not in self.lent:
+            with other.conn.execute_query(sql) as answer:
+                columns = [TableDefinition.Column(c.name, c.type) for c in answer.schema.columns]
+                rows = [list(r) for r in answer]
+            made = TableDefinition(f"borrowed {len(self.lent)}", columns, Persistence.TEMPORARY)
+            self.conn.catalog.create_table(made)
+            with Inserter(self.conn, made) as into:
+                into.add_rows(rows)
+                into.execute()
+            self.lent[key] = str(made.table_name)
+        return self.lent[key]
 
     def close(self) -> None:
         self.conn.close()

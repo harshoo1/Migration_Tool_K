@@ -87,6 +87,17 @@ class Fields:
                     raise F.FormulaError("the formula mixes two data sources (a blend)")
                 yield n
 
+    def blends(self, ds: str, node) -> bool:
+        """True if a formula reads another data source, directly or through another formula."""
+        for n in F.walk(node):
+            if isinstance(n, F.Ref) and n.ds != "Parameters":
+                if n.ds not in (None, ds):
+                    return True
+                t = self.tree(ds, n.name)
+                if t is not None and self.blends(ds, t):
+                    return True
+        return False
+
     def node_uses_param(self, ds: str, node) -> bool:
         return any(self.is_param(r) or self.uses_param(ds, r.name) for r in self._refs(ds, node))
 
@@ -108,7 +119,7 @@ class Fields:
         return t is not None and self.node_is_agg(ds, t)
 
     def type(self, ds: str, n) -> str:
-        if isinstance(n, F.Lit):
+        if isinstance(n, (F.Lit, F.Given)):
             return n.type
         if isinstance(n, F.Ref):
             if self.is_param(n):

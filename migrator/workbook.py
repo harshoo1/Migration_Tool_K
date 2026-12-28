@@ -96,11 +96,9 @@ class _Reader:
         for s in self.xml.findall("stories/story"):
             self.issue("manual", s.get("name", "story"), "Stories are not converted yet.")
         self.actions()
-        if self.xml.find("datasource-relationships") is not None:
-            blended = [w.name for w in self.wb.worksheets if len(w.datasources) > 1]
-            if blended:
-                self.issue("manual", ", ".join(blended),
-                           "These sheets blend several data sources. Blends are not converted yet.")
+        for r in self.xml.findall("datasource-relationships/datasource-relationship"):
+            pairs = [(linked_field(m.get("key")), linked_field(m.get("value"))) for m in r.findall("column-mapping/map")]
+            self.wb.blends.append((r.get("source"), r.get("target"), pairs))
         return self.wb
 
     # ---- data sources -------------------------------------------------
@@ -210,6 +208,9 @@ class _Reader:
         col.datatype = c.get("datatype", col.datatype)
         col.role = c.get("role", col.role)
         col.fmt = c.get("default-format")
+        role = re.match(r"\[(\w+)\](?:\.\[(\w+)\])?", c.get("semantic-role") or "")
+        if role:  # [State].[Name], or [Geographical].[Latitude]
+            col.geo = role.group(2) if role.group(1) == "Geographical" else role.group(1)
         for a in c.findall("aliases/alias"):
             key = unquote(a.get("key"))
             if key is not None:
@@ -360,6 +361,7 @@ class _Reader:
             marks, encodings, [f for f in (self.filter(x, known) for x in t.findall("view/filter")) if f],
             self.runs(title, known) if title is not None else None, ref_lines=refs,
             folded=any(e.get("fold") == "true" for e in t.iter("encoding")))
+        sheet.has_map = t.find("view/mapsources/mapsource") is not None
         sheet.names = {i: n for (_, n), i in known.items()}
         for e in list(t.iter("encoding")) + list(self.xml.findall("datasources/datasource//style-rule[@element='mark']/encoding")):
             if e.get("attr") != "color":
@@ -430,6 +432,20 @@ class _Reader:
             else:
                 self.issue("manual", a.get("caption") or a.get("name") or "action",
                            "This dashboard action is not converted yet. Power BI cross-filters visuals by default.")
+
+
+SHORT = {"none": "None", "yr": "Year", "qr": "Quarter", "mn": "Month", "dy": "Day", "tyr": "Year-Trunc",
+         "tqr": "Quarter-Trunc", "tmn": "Month-Trunc", "twk": "Week-Trunc", "tdy": "Day-Trunc"}
+
+
+def linked_field(ref: str | None) -> tuple[str, str]:
+    """(column, derivation) of a field that links two data sources. Unknown derivations become '?'."""
+    m = FIELD.search(ref or "")
+    if not m:
+        return "", "?"
+    name = m.group(2).replace("]]", "]")
+    k = re.match(r"^([a-z]+):(.*):[a-z]+$", name)
+    return (k.group(2), SHORT.get(k.group(1), "?")) if k else (name, "None")
 
 
 def table_calc(nodes) -> TableCalc | None:

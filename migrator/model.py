@@ -33,6 +33,7 @@ class Column:
     fmt: str | None = None
     remote: str | None = None  # column name in the data file
     table: str = ""  # id of the related table it belongs to, when there are several
+    geo: str = ""  # kind of place it holds: Country, State, City, ...
     parent: str = ""  # name of the physical table it was read from
 
     @property
@@ -152,6 +153,7 @@ class Worksheet:
     ref_lines: list[dict] = field(default_factory=list)
     colors: dict[str, dict[str, str]] = field(default_factory=dict)
     gradient: dict | None = None
+    has_map: bool = False  # Tableau draws a map behind the marks
     names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
 
 
@@ -185,4 +187,6 @@ class Workbook:
     worksheets: list[Worksheet]
     dashboards: list[Dashboard]
     issues: list[Issue]
+    # Fields that link two data sources: (source, target, [((column, derivation), (column, derivation))])
+    blends: list[tuple[str, str, list]] = field(default_factory=list)
     url_columns: list[tuple[str, str]] = field(default_factory=list)

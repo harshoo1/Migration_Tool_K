@@ -22,6 +22,7 @@ from .workbook import FIELD, ROWS_OF, bare
 
 AGGS = {"Sum": "SUM", "Avg": "AVG", "Min": "MIN", "Max": "MAX", "Count": "COUNT", "CountD": "COUNTD",
         "Median": "MEDIAN", "Attribute": "ATTR", "Stdev": "STDEV", "StdevP": "STDEVP", "Var": "VAR", "VarP": "VARP"}
+LEVELS = ["ZipCode", "City", "County", "State", "Country"]  # finest place first
 AGG_WORDS = {"SUM": "Sum of", "AVG": "Average of", "MIN": "Minimum of", "MAX": "Maximum of", "COUNT": "Count of",
              "COUNTD": "Distinct count of", "MEDIAN": "Median of", "ATTR": "Value of"}
 
@@ -74,6 +75,8 @@ class Visual:
     colors: dict[str, str] = field(default_factory=dict)
     gradient: Field | None = None
     gradient_reversed: bool = False
+    filled: bool = False  # a map that colours areas instead of drawing dots
+    blends: list = field(default_factory=list)  # (data source, SQL) whose answers the expected numbers join
     sql: str | None = None
     sql_problem: str | None = None
 
@@ -101,10 +104,9 @@ class SheetConverter:
 
     def convert(self, ws: Worksheet) -> Visual:
         v = Visual(ws.name, "tableEx")
-        if len(ws.datasources) > 1:
-            v.manual("This sheet blends several data sources.")
         used = [i.ds for i in ws.rows + ws.cols + [e for _, e in ws.encodings] if i.ds in self.m.wb.datasources]
-        self.ds = used[0] if used else (ws.datasources[0] if ws.datasources else None)
+        # In a blend, the first source listed is the primary one: it decides which rows show.
+        self.ds = ws.datasources[0] if len(ws.datasources) > 1 else used[0] if used else (ws.datasources[0] if ws.datasources else None)
         if self.ds is None:
             v.manual("This sheet has no data source.")
             return v
@@ -116,11 +118,14 @@ class SheetConverter:
         self.many = len(source.table_ids) > 1
         self.filter_homes = []
         self.v, self.ws, self.gates, self.where = v, ws, [], []
+        self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.filters()
         self.layout()
         self.title()
         self.calcs_fit()
         self.across_tables()
+        if self.joins and self.gates:
+            v.manual("It blends data sources and is filtered by a parameter.")
         self.expected()
         return v
 
@@ -140,15 +145,17 @@ class SheetConverter:
 
     def field(self, i: Instance) -> Field | None:
         """Turn a field on the sheet into a Power BI column or measure."""
-        if i.special == "generated":
-            self.v.manual("Maps are not converted yet.")
-            return None
-        if i.special or i.ds != self.ds:
+        if i.special:
             return None
         try:
+            if i.ds != self.ds:
+                return self.other_source(i)
             if i.table_calc:
                 return self.quick_calc(i)
             col = self.m.fields.column(i.ds, i.column)
+            if i.derivation == "User" and self.m.fields.blends(i.ds, F.Ref(i.column)):
+                node = self.with_blends(F.Ref(i.column))
+                return self.gated(node, col.caption, col.caption, self.m.fields.type(i.ds, node), col.fmt, i.column)
             bad = self.m.blocked(i.ds, F.Ref(i.column))
             if bad:
                 raise Unsupported(f"[{bad}] could not be converted")
@@ -179,7 +186,9 @@ class SheetConverter:
             return None
 
     def homes(self, node) -> frozenset:
-        return self.m.fields.node_tables(self.ds, node) if self.many else frozenset({""})
+        if not self.many:
+            return frozenset({""})
+        return self.m.fields.node_tables(self.ds, node) | {n.home for n in F.walk(node) if isinstance(n, F.Given)}
 
     def gate(self, dax: str, t: ToDax) -> str:
         """Apply the sheet's parameter-driven filters to a measure."""
@@ -201,6 +210,145 @@ class SheetConverter:
         base = col.caption if fn is None else f"{AGG_WORDS.get(fn, fn)} {col.caption}"
         kind = self.m.fields.type(self.ds, node)
         return self.gated(node, base, col.caption, kind, col.fmt, i.column)
+
+    # ---- blended data sources ----------------------------------------------------
+
+    def other_source(self, i: Instance) -> Field:
+        """A number from a secondary data source."""
+        if i.ds not in self.m.wb.datasources:
+            raise Unsupported(f"[{i.column}] belongs to a data source that is not in the workbook")
+        col = self.m.fields.column(i.ds, i.column)
+        if i.table_calc or i.derivation not in AGGS:
+            raise Unsupported(f"[{col.caption}] comes from the second data source of a blend and is not a plain total")
+        source = self.m.wb.datasources[i.ds].caption
+        node = self.blended(i.ds, AGGS[i.derivation], i.column)
+        return self.gated(node, f"{AGG_WORDS[AGGS[i.derivation]]} {col.caption} from {source}", f"{col.caption} ({source})",
+                          node.type, col.fmt, i.column)
+
+    def with_blends(self, node):
+        """Replace the totals a formula takes from other data sources by numbers worked out for this sheet."""
+        if not self.m.fields.blends(self.ds, node):
+            bad = self.m.blocked(self.ds, node)
+            if bad:
+                raise Unsupported(f"[{bad}] could not be converted")
+            return node
+        if isinstance(node, F.Ref) and node.ds in (None, self.ds):
+            return self.with_blends(self.m.fields.tree(self.ds, node.name))
+        if isinstance(node, F.Call) and F.is_aggregate(node) and isinstance(node.args[0], F.Ref) and len(node.args) == 1:
+            if node.args[0].ds not in (None, self.ds):
+                return self.blended(node.args[0].ds, node.name, node.args[0].name)
+        if isinstance(node, F.Un):
+            return replace(node, arg=self.with_blends(node.arg))
+        if isinstance(node, F.Bin):
+            return replace(node, left=self.with_blends(node.left), right=self.with_blends(node.right))
+        if isinstance(node, F.Call) and not F.is_aggregate(node) and not F.is_table_calc(node):
+            return replace(node, args=tuple(self.with_blends(a) for a in node.args))
+        if isinstance(node, F.If):
+            return F.If(tuple((self.with_blends(c), self.with_blends(x)) for c, x in node.branches),
+                        None if node.other is None else self.with_blends(node.other))
+        raise Unsupported("the formula mixes two data sources in a way that has no rule")
+
+    def blended(self, ds: str, fn: str, name: str) -> F.Given:
+        """A total of the secondary source, for the values of the linking fields in each row.
+
+        Tableau totals each source by itself and then matches them on the
+        linking fields that are on the sheet. TREATAS does the same.
+        """
+        source = self.m.wb.datasources.get(ds)
+        if source is None:
+            raise Unsupported("it reads a data source that is not in the workbook")
+        if fn not in ("SUM", "AVG", "MIN", "MAX"):
+            raise Unsupported(f"{fn} of a blended data source")
+        if source.problem or self.m.missing(ds):
+            raise Unsupported(f"the data of {source.caption} could not be read completely")
+        if len(source.table_ids) > 1:
+            raise Unsupported("a blend whose second data source has related tables")
+        col = self.m.fields.column(ds, name)
+        if self.m.blocked(ds, F.Ref(name)) or self.m.fields.uses_param(ds, name) or self.m.fields.is_agg(ds, name):
+            raise Unsupported(f"[{col.caption}] of a blended data source")
+        node, links_ = F.Call(fn, (F.Ref(name),)), self.linked(ds)
+        t, q = ToDax(self.m.fields, self.m.names, ds), ToSql(self.m.fields, ds)
+        same = ", ".join(f"TREATAS(VALUES({self.link_column(self.ds, a)}), {self.link_column(ds, b)})" for a, b in links_)
+        dax, key = f"CALCULATE({t.agg(node)}, {same})", (ds, fn, name)
+        home = ""
+        if self.many:  # show it only where the primary source has rows, as Tableau does
+            home = self.rows_home()
+            dax = f"IF(ISEMPTY({quote_table(self.m.names.table(self.ds, home))}), BLANK(), {dax})"
+        if key not in [k for k, _ in self.joins]:
+            n = len(self.joins)
+            keys = [q.sql(self.tree(Instance(ds, *b))) for _, b in links_]
+            sql = (f"SELECT {', '.join(f'{k} AS b{n}_k{x}' for x, k in enumerate(keys))}, {q.sql(node)} AS b{n}_v "
+                   f"FROM {{table:}} GROUP BY {', '.join(str(x + 1) for x in range(len(keys)))}")
+            own = ToSql(self.m.fields, self.ds, self.params)
+            self.v.blends.append((ds, sql))
+            self.joins.append((key, [own.sql(self.tree(Instance(self.ds, *a))) for a, _ in links_]))
+        n = [k for k, _ in self.joins].index(key)
+        return F.Given(dax, f"max(b{n}_v)", self.m.fields.type(ds, node), home)
+
+    def blend_joins(self, column=lambda sql: sql) -> str:
+        """SQL that adds the blended totals. column() turns a linking field into the name it has there."""
+        return "".join(f" LEFT JOIN {{blend:{n}}} ON " + " AND ".join(f"{column(k)} = b{n}_k{x}" for x, k in enumerate(keys))
+                       for n, (_, keys) in enumerate(self.joins))
+
+    def rows_home(self) -> str:
+        """The related table that has a row for every combination of fields this sheet shows."""
+        items = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]
+        homes = {self.m.fields.home(self.ds, F.Ref(i.column)) for i in items
+                 if not i.special and i.ds == self.ds and not self.is_measure(i)}
+        ks = self.m.links.get(self.ds, [])
+        for h in sorted(homes, key=lambda h: (-len(self.m.tables[(self.ds, h)].rows), h)):  # most detailed first
+            if all(links.only_matches(ks, h, o) for o in homes):
+                return h
+        raise Unsupported("a blend that shows fields of related tables whose rows do not all match")
+
+    def linked(self, ds: str) -> list[tuple[tuple[str, str], tuple[str, str]]]:
+        """The linking fields that are on this sheet, as (field here, field in the other source)."""
+        found = [pairs if a == self.ds else [(y, x) for x, y in pairs]
+                 for a, b, pairs in self.m.wb.blends if {a, b} == {self.ds, ds}]
+        if len(found) != 1:
+            raise Unsupported("the workbook does not say which fields link the two data sources")
+        pairs = dict(found[0])
+        if len(pairs) != len(found[0]):
+            raise Unsupported("one field links to several fields of the other data source")
+        items = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]
+        shown = list(dict.fromkeys((i.column, i.derivation) for i in items
+                                   if not i.special and i.ds == self.ds and not self.is_measure(i)))
+        names = {c for c, _ in pairs}
+        filtered = [(f.field.column, f.field.derivation) for f in self.ws.filters
+                    if f.kind != "all" and f.field.ds == self.ds and not f.field.special]
+        for x in shown + filtered:
+            if x[0] in names and (x not in pairs or x not in shown):
+                raise Unsupported(f"[{self.m.fields.column(self.ds, x[0]).caption}] links the two data sources, but not in the form this sheet uses")
+        out = [(x, pairs[x]) for x in shown if x in pairs]
+        if not out:
+            raise Unsupported("no field on the sheet links the two data sources")
+        for a, b in out:
+            self.links_safely(a, ds, b)
+        return out
+
+    def links_safely(self, a: tuple[str, str], ds: str, b: tuple[str, str]) -> None:
+        """Refuse a link whose values Tableau and Power BI could match differently."""
+        ca, cb = self.m.fields.column(self.ds, a[0]), self.m.fields.column(ds, b[0])
+        if ca.is_calc or cb.is_calc or ca.aliases or cb.aliases:
+            raise Unsupported(f"the data sources are linked by [{ca.caption}], which is a formula or shows other names")
+        if "?" in (a[1], b[1]) or a[1] != b[1] or ca.datatype != cb.datatype:
+            raise Unsupported(f"the data sources are linked by [{ca.caption}], but the two sides differ in type")
+        values = []
+        for source, col in ((self.ds, ca), (ds, cb)):
+            t = self.m.tables[(source, col.table)]
+            at = next((n for n, (name, _) in enumerate(t.columns) if name == (col.remote or col.name)), None)
+            if at is None:
+                raise Unsupported(f"[{col.caption}] is not in the data")
+            values.append({None if r[at] == "" else r[at] for r in t.rows})
+        if None in values[0] and None in values[1]:
+            raise Unsupported(f"[{ca.caption}] links the two data sources and is empty in some rows of both")
+        words = {x for x in values[0] | values[1] if isinstance(x, str)}
+        if ca.datatype == "string" and len({x.lower().rstrip() for x in words}) != len(words):
+            raise Unsupported(f"some values of [{ca.caption}] differ only by upper or lower case or by spaces at the end, which Power BI treats as equal")
+
+    def link_column(self, ds: str, x: tuple[str, str]) -> str:
+        name = self.m.names.columns[(ds, x[0])] if x[1] == "None" else self.m.date_column(ds, *x)
+        return quote_table(self.m.names.table_of(ds, x[0])) + quote_column(name)
 
     # ---- table calculations ------------------------------------------------------
 
@@ -379,9 +527,6 @@ class SheetConverter:
         c_dim = [i for i in ws.cols if not i.special and not self.axis(i)]
         r_mea = [i for i in ws.rows if self.axis(i)]
         c_mea = [i for i in ws.cols if self.axis(i)]
-        for i in shelf:
-            if i.special == "generated":
-                self.field(i)
         enc = {}
         for tag, i in ws.encodings:
             if not i.special:
@@ -394,7 +539,9 @@ class SheetConverter:
             (r_mea if any(i.special == "measure_values" for i in ws.rows) else c_mea).extend(values)
         marks = set(ws.marks)
 
-        if marks == {"Pie"} and enc.get("wedge-size") and not r_mea and not c_mea:
+        if any(i.special == "generated" for i in shelf):
+            self.map(shelf, enc, marks)
+        elif marks == {"Pie"} and enc.get("wedge-size") and not r_mea and not c_mea:
             if r_dim or c_dim:
                 v.manual("Several pies on one sheet are not converted yet.")
             self.chart(enc["wedge-size"], [], [], enc, True, marks)
@@ -402,12 +549,17 @@ class SheetConverter:
             self.text_table(r_dim, c_dim, enc, values)
         elif r_mea and c_mea:
             self.scatter(r_mea, c_mea, r_dim + c_dim, enc)
+            if ws.has_map and self.place(r_mea[0]) == "Latitude" and self.place(c_mea[0]) == "Longitude" and v.roles.get("Category"):
+                v.type = "azureMap"
+                v.looks.append("The map is drawn by Azure Maps, which must be allowed in Power BI.")
         else:
             self.chart(r_mea or c_mea, c_dim if r_mea else r_dim, r_dim if r_mea else c_dim, enc, bool(r_mea), marks)
         self.tooltips(enc)
-        if v.type in ("tableEx", "pivotTable"):
+        if v.type in ("tableEx", "pivotTable", "azureMap"):
             self.gate_rows()
         unusual = marks - {"Automatic", "Text", "Bar", "Line", "Area", "Circle", "Shape", "Square", "Pie"}
+        if v.type == "azureMap" and v.filled:
+            unusual -= {"Multipolygon"}
         if unusual:
             v.manual(f"The {', '.join(sorted(unusual))} mark has no matching visual yet.")
 
@@ -460,6 +612,48 @@ class SheetConverter:
             f = self.gated(F.Call("COUNT", (counted,)), "Row shown", "Row shown", "integer")
             self.v.filters.append(VisualFilter(f, "true"))
 
+    def place(self, i: Instance) -> str:
+        col = self.m.wb.datasources[i.ds].columns.get(i.column) if i.ds in self.m.wb.datasources else None
+        return col.geo if col else ""
+
+    def map(self, shelf, enc, marks) -> None:
+        """A map on which Tableau finds the places by name."""
+        v = self.v
+        v.type = "azureMap"
+        v.filled = any(t == "geometry" for t, _ in self.ws.encodings) or "Multipolygon" in marks
+        if len(shelf) != 2 or any(i.special != "generated" for i in shelf) or len(marks) != 1:
+            v.manual("Several maps or map layers on one sheet are not converted yet.")
+        if marks - {"Automatic", "Circle", "Shape", "Square", "Multipolygon"}:
+            v.manual("This kind of mark on a map is not converted yet.")
+        dims = list(dict.fromkeys(i for t in ("lod", "color", "text", "shape", "size") for i in enc.get(t, []) if not self.is_measure(i)))
+        places = sorted((i for i in dims if self.place(i) in LEVELS), key=lambda i: LEVELS.index(self.place(i)))
+        color = [i for i in enc.get("color", []) if not self.is_measure(i)][:1]
+        if any(self.m.wb.datasources[i.ds].columns[i.column].calc_class == "categorical-bin" for i in places):
+            v.manual("Territories made by grouping places are not converted yet.")
+        if not places:
+            v.manual("Tableau worked out the positions on this map, and no field on the sheet names a place Power BI knows.")
+        elif [i for i in dims if i not in places + color]:
+            v.manual("The marks on this map are split by a field that is not a place.")
+        self.add("Category", *places)
+        v.roles["Category"] = self.one_label(v.roles["Category"], ", ", "Place")
+        self.add("Series", *color)
+        if not v.roles["Series"]:
+            v.roles.pop("Series")
+        for i in color:
+            shown = self.m.fields.column(i.ds, i.column).aliases
+            v.colors = {shown.get(k, k): c for k, c in self.ws.colors.get(i.column, {}).items()}
+        size = [i for i in enc.get("size", []) if self.is_measure(i)]
+        if size and not v.filled:
+            self.add("Size", size[0])
+        for i in enc.get("color", []):
+            if self.is_measure(i):
+                self.add("Tooltips", i)
+                v.gradient = self.field(i)
+                v.gradient_reversed = (self.ws.gradient or {}).get("reverse") == "true"
+                v.looks.append("The colour scale is close to Tableau's, not identical.")
+        self.add("Tooltips", *[i for t in ("text", "lod", "size") for i in enc.get(t, []) if self.is_measure(i) and (t != "size" or v.filled)])
+        v.check("Power BI finds the places on this map by name through Azure Maps, which must be allowed in Power BI. Check that each place is where Tableau showed it.")
+
     def scatter(self, ys, xs, dims, enc) -> None:
         v = self.v
         v.type = "scatterChart"
@@ -493,7 +687,7 @@ class SheetConverter:
         if len(v.ref_lines) < len(self.ws.ref_lines):
             v.check("Reference lines worked out from data (such as an average) are not converted yet.")
 
-    def one_label(self, fields: list[Field]) -> list[Field]:
+    def one_label(self, fields: list[Field], join: str = " | ", category: str | None = None) -> list[Field]:
         """A dot can carry one label in Power BI, so join several into one."""
         if len(fields) < 2:
             return fields
@@ -502,12 +696,12 @@ class SheetConverter:
             self.v.manual("Its dots are split by several fields that cannot be joined into one label.")
             return fields[:1]
         table = fields[0].table
-        key = ("label", table, tuple(f.name for f in fields))
+        key = ("label", join, table, tuple(f.name for f in fields))
         if key not in self.m.by_key:
-            self.m.by_key[key] = self.m.names.new_column(table, " | ".join(f.label for f in fields))
-            self.m.add_column(table, self.m.by_key[key], ' & " | " & '.join(forms[f.kind].format(f.ref) for f in fields), "string")
-        sql = " || ' | ' || ".join(f"coalesce(cast({f.sql} as text), '')" for f in fields) if all(f.sql for f in fields) else None
-        return [Field(table, self.m.by_key[key], False, " | ".join(f.label for f in fields), "string", "", sql, fields[0].homes)]
+            self.m.by_key[key] = self.m.names.new_column(table, join.join(f.label for f in fields))
+            self.m.add_column(table, self.m.by_key[key], f' & "{join}" & '.join(forms[f.kind].format(f.ref) for f in fields), "string", category=category)
+        sql = f" || '{join}' || ".join(f"coalesce(cast({f.sql} as text), '')" for f in fields) if all(f.sql for f in fields) else None
+        return [Field(table, self.m.by_key[key], False, join.join(f.label for f in fields), "string", "", sql, fields[0].homes)]
 
     def chart(self, measures, dims, other, enc, vertical, marks) -> None:
         v = self.v
@@ -667,6 +861,12 @@ class SheetConverter:
                     f"{links.joined(ks, table, start, sorted(needed), f'{table(start)} AS {quote(start)}', 'INNER')}{where}"
                     f" ORDER BY {', '.join(str(i + 1) for i in range(len(dims)))}")
         queries = []
+
+        def dim(sql):
+            n = next((n for n, f in dims if f.sql == sql), None)
+            if n is None:
+                raise Unsupported("there is no expected-value rule for the way this blend shows its linking field")
+            return n
         for home, measures in parts.items():
             q = quote(home)
             first = f"(SELECT row_number() over () AS __row, * FROM {table(home)}) AS {q}"
@@ -674,7 +874,7 @@ class SheetConverter:
                      f"{links.joined(ks, table, home, sorted(needed), first, 'LEFT')}{where}")
             keys = "".join(f"{q}.c{n} AS c{n}, " for n, _ in dims)
             group = f" GROUP BY {', '.join(f'{q}.c{n}' for n, _ in dims)}" if dims else ""
-            queries.append((f"(SELECT {keys}{', '.join(f'{f.sql} AS c{n}' for n, f in measures)} FROM ({inner}) AS {q}{group})",
+            queries.append((f"(SELECT {keys}{', '.join(f'{f.sql} AS c{n}' for n, f in measures)} FROM ({inner}) AS {q}{self.blend_joins(lambda k: f'{q}.c{dim(k)}')}{group})",
                             [n for n, _ in measures]))
         out, have = f"{queries[0][0]} AS p0", dict.fromkeys(queries[0][1], "p0")
         key = {n: f"p0.c{n}" for n, _ in dims}
@@ -704,6 +904,9 @@ class SheetConverter:
             except Unsupported as e:
                 v.sql_problem = str(e)
             return
+        if self.joins and any(f.calc for f in fields):
+            v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
+            return
         if any(f.calc for f in fields):
             v.sql = self.calc_sql(fields)
             return
@@ -711,7 +914,7 @@ class SheetConverter:
         groups = [str(n + 1) for n, f in enumerate(fields) if not f.measure]
         where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
         group = f" GROUP BY {', '.join(groups)} ORDER BY {', '.join(groups)}" if groups else ""
-        v.sql = f"SELECT {select} FROM {{table:}}{where}{group}"
+        v.sql = f"SELECT {select} FROM {{table:}}{self.blend_joins()}{where}{group}"
 
     def calc_sql(self, fields) -> str:
         """Expected numbers for table calculations, worked out after the sheet's own totals."""

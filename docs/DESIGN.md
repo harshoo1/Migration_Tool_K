@@ -59,6 +59,8 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 
 - **Percent of total** and **running total** are converted when it is certain which fields they run along: the sheet's rows, columns, whole table, or named fields. A running total must follow a number or a date.
 - A sheet is refused when the direction is unclear, for example across a chart that is also split by colour, or when the visual does not show the same fields.
+- **Blends.** The first source listed on a sheet is the primary one and decides which rows show. A total of the second source is worked out by itself, for the values of the linking fields on the sheet (`TREATAS`). Fields that are not linked do not filter it, as in Tableau. Links are refused if their values differ only by case, or are empty on both sides.
+- **Maps** become Azure Maps visuals, as dots or as coloured areas. Several place fields are joined into one, such as "Madrid, Spain", so that each dot stays one row. Power BI finds places by name itself, so every such sheet is marked "Check".
 - **Bins** become columns. A bin sized by a parameter is fixed at the saved size, and the sheet is marked "Check".
 
 ## When Claude Code is used
@@ -95,7 +97,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 
 ## Checking the numbers on a real DAX engine
 
-`.github/workflows/check-numbers.yml` runs on GitHub's Windows machine at every push that changes the code, the tests or the sample. It converts the sample and two small test workbooks, loads each model into Microsoft Analysis Services, runs every query in `checks/` and compares each value with the expected one (`verify.py`). The result is saved on the `numbers-check` branch.
+`.github/workflows/check-numbers.yml` runs on GitHub's Windows machine at every push that changes the code, the tests or the sample. It converts the sample, three small test workbooks and five public tutorial workbooks (fetched for the check, not kept here), loads each model into Microsoft Analysis Services, runs every query in `checks/` and compares each value with the expected one (`verify.py`). The result is saved on the `numbers-check` branch.
 
 - Expected numbers come from the workbook's data through Tableau's data engine (Hyper), not from a Tableau screen.
 - A sheet that reads a list parameter is also tried with 10 other values of that list.
@@ -105,12 +107,13 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 ## Not converted yet
 
 - Table calculations other than quick percent of total and running total (rank, difference, moving average, and those typed as formulas), INCLUDE and EXCLUDE
-- Blends
+- Blends whose second source has related tables, or that show its categories, its distinct counts or its own formulas; links through formulas, renamed values or another date level
 - Row formulas that mix fields of two related tables, relationships other than equal fields, filters on a related data source
 - Files combined by a union or pivot, custom SQL, the Data Interpreter, named Excel ranges
 - Clusters
 - Live database connections
-- Maps, Gantt and density charts, stories, most dashboard actions
+- Maps with several layers, territories made by grouping places, maps split by a field that is not a place
+- Gantt and density charts, stories, most dashboard actions
 - Filters on totals, top N and relative dates
 - Reference lines worked out from data
 
@@ -124,5 +127,5 @@ The phases and their gates are in the [project plan](https://claude.ai/artifact/
 | 3. One simple workbook, end to end | Built on the sample. Microsoft's report validator (preview) finds no errors in it. The gate is open: it has not been opened in Power BI |
 | 4. Data and model | Extracts, Excel and CSV files, joins, related tables, missing files and data totals done. Database connections, unions and pivots are not. The gate is open: nothing was refreshed in Power BI |
 | 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, percent of total and running total done. Other table calculations are not |
-| 6. Visuals and dashboards | Common charts, tables, filters and layout done. Maps, actions and stories are not |
+| 6. Visuals and dashboards | Common charts, tables, filters and layout done. Simple maps done. Actions and stories are not |
 | 7 and 8 | Not started |

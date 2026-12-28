@@ -86,7 +86,7 @@ def filter_definition(f: VisualFilter) -> tuple[str, dict]:
 
 def drawable(v: Visual) -> bool:
     """False when so much is missing that Power BI would show a broken visual."""
-    need = {"tableEx": ["Values"], "pivotTable": ["Values"], "scatterChart": ["X", "Y"]}.get(v.type, ["Category", "Y"])
+    need = {"tableEx": ["Values"], "pivotTable": ["Values"], "scatterChart": ["X", "Y"], "azureMap": ["Category"]}.get(v.type, ["Category", "Y"])
     return all(v.roles.get(r) for r in need)
 
 
@@ -190,6 +190,10 @@ class Report:
             objects["total"] = [{"properties": {"totals": yes(False)}}]
         if v.type == "pivotTable":
             objects["subTotals"] = [{"properties": {"rowSubtotals": yes(False), "columnSubtotals": yes(False)}}]
+        if v.type == "azureMap":
+            objects["filledMap"] = [{"properties": {"show": yes(v.filled)}}]
+            objects["bubbleLayer"] = [{"properties": {"show": yes(not v.filled)}}]
+            objects["commonDataOptions"] = [{"properties": {"showZeros": yes(), "showNegatives": yes()}}]
         if v.ref_lines:
             objects["xAxisReferenceLine"] = [{
                 "properties": {"show": yes(), "displayName": lit(s(r.get("label") or "Line")),

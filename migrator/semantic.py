@@ -17,6 +17,8 @@ DAX_TYPES = {"string": "string", "integer": "int64", "real": "double", "boolean"
              "date": "dateTime", "datetime": "dateTime"}
 M_TYPES = {"string": "type text", "integer": "Int64.Type", "real": "type number",
            "boolean": "type logical", "date": "type date", "datetime": "type datetime"}
+PLACES = {"Country": "Country", "State": "StateOrProvince", "County": "County", "City": "City", "ZipCode": "PostalCode",
+          "Latitude": "Latitude", "Longitude": "Longitude"}  # Tableau's kinds of place and Power BI's
 EMBED_LIMIT = 4_000_000  # characters of packed data kept inside the model
 DATE_PARTS = {"Year": "year", "Quarter": "quarter", "Month": "month", "Day": "day", "Week": "week",
               "Weekday": "weekday", "Hour": "hour", "Minute": "minute", "Second": "second"}
@@ -141,6 +143,11 @@ class Model:
         self.formulas.append(rec)
         try:
             tree = self.fields.tree(ds, col.name)
+            if self.fields.blends(ds, tree):
+                rec.status = "inline"
+                rec.notes.append("Reads another data source, so it is worked out on each sheet that shows it. It is not a field of its own.")
+                self.failed[(ds, col.name)] = "it reads another data source"
+                return
             if col.bin_param:
                 rec.status = "check"
                 rec.notes.append(fixed_bin(self.wb, col))
@@ -162,7 +169,7 @@ class Model:
                     rec.status = "inline"
                     rec.notes.append("Reads a parameter, so it is worked out inside each measure and filter that uses it.")
                 else:
-                    self.add_column(table, self.names.columns[(ds, col.name)], rec.dax, col.datatype, col.fmt)
+                    self.add_column(table, self.names.columns[(ds, col.name)], rec.dax, col.datatype, col.fmt, PLACES.get(col.geo))
             rec.notes += t.notes
             if t.notes and rec.status == "rule":
                 rec.status = "check"
@@ -207,11 +214,13 @@ class Model:
 
     # ---- adding things ------------------------------------------------------------
 
-    def add_column(self, table: str, name: str, dax: str, kind: str, fmt: str | None = None) -> None:
+    def add_column(self, table: str, name: str, dax: str, kind: str, fmt: str | None = None, category: str | None = None) -> None:
         c = {"type": "calculated", "name": name, "dataType": DAX_TYPES.get(kind, "string"),
              "expression": lines(dax), "summarizeBy": "none"}
         if f := format_string(fmt, kind):
             c["formatString"] = f
+        if category:
+            c["dataCategory"] = category
         self.calculated.setdefault(table, []).append(c)
 
     def add_measure(self, ds: str, key, name: str, dax: str, fmt: str | None = None, table: str | None = None) -> str:
@@ -312,11 +321,15 @@ class Model:
             self.stored[table] = (cols, m)
             urls = {n for d, n in self.wb.url_columns if d == ds.id}
             url_names = {self.names.columns[(ds.id, n)] for n in urls if (ds.id, n) in self.names.columns}
+            places = {self.names.columns[(ds.id, c.name)]: PLACES[c.geo] for c in ds.columns.values()
+                      if c.geo in PLACES and (ds.id, c.name) in self.names.columns}
             columns = []
             for name, kind in cols:
                 c = {"name": name, "dataType": DAX_TYPES.get(kind, "string"), "sourceColumn": name, "summarizeBy": "none"}
                 if kind in ("date", "datetime"):
                     c["formatString"] = "Short Date" if kind == "date" else "General Date"
+                if name in places:
+                    c["dataCategory"] = places[name]
                 if name in url_names:
                     c["dataCategory"] = "WebUrl"
                 if (home, name) in hidden:

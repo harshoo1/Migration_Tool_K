@@ -14,6 +14,11 @@ jobs:
   numbers:
     runs-on: windows-2022
     timeout-minutes: 45
+    env:
+      BOOKS: sample related calcs blends s2 s4 s5 s5-2 s6
+      # Public tutorial workbooks, fetched for the check and not kept here.
+      TUTORIALS: https://github.com/berkayalan/Tableau-Tutorials.git
+      TUTORIALS_AT: e3d0e0c2e68a7a81a7d904f2954e8a414ff4ea86
     defaults:
       run:
         shell: pwsh
@@ -22,15 +27,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Convert the sample and two small test workbooks
+      - name: Convert the sample, the small test workbooks and the tutorial workbooks
         run: |
           python -m pip install -q -r requirements.txt pytest
-          New-Item -ItemType Directory -Force books/related, books/calcs, work | Out-Null
+          New-Item -ItemType Directory -Force books/related, books/calcs, books/blends, work | Out-Null
           Copy-Item sample_dashboards books/sample -Recurse
           $env:PYTHONPATH = "tests"
-          python -c "import test_related, test_calcs, pathlib as p; test_related.book(p.Path('books/related')); test_calcs.book(p.Path('books/calcs'))"
+          python -c "import test_related, test_calcs, test_blends_maps, pathlib as p; test_related.book(p.Path('books/related')); test_calcs.book(p.Path('books/calcs')); test_blends_maps.book(p.Path('books/blends'))"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($b in 'sample', 'related', 'calcs') {
+          git init -q tutorials
+          git -C tutorials fetch -q --depth 1 $env:TUTORIALS $env:TUTORIALS_AT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C tutorials checkout -q FETCH_HEAD
+          foreach ($n in '2', '4', '5', '5-2', '6') {
+            New-Item -ItemType Directory -Force "books/s$n" | Out-Null
+            Copy-Item "tutorials/Section$n.twb" "books/s$n"
+            Copy-Item tutorials/datasets "books/s$n" -Recurse
+          }
+          foreach ($b in $env:BOOKS.Split(' ')) {
             python -m migrator run "books/$b" --out "out/$b" --no-claude
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $result = (Get-ChildItem "out/$b" -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
@@ -56,7 +70,7 @@ jobs:
           if (-not (Get-Module -ListAvailable SqlServer)) { Install-Module SqlServer -Force -Scope CurrentUser -AllowClobber }
           Import-Module SqlServer
           trap { "$_" | Add-Content work/errors.txt; exit 1 }
-          foreach ($b in 'sample', 'related', 'calcs') {
+          foreach ($b in $env:BOOKS.Split(' ')) {
             foreach ($step in 'load', 'refresh') {
               $answer = Invoke-ASCmd -Server $env:SERVER -InputFile "work/$b/$step.json"
               $answer | Out-File "work/$b/$step.xml" -Encoding utf8
@@ -71,7 +85,7 @@ jobs:
       - name: Compare with Tableau's numbers
         run: |
           $bad = 0
-          foreach ($b in 'sample', 'related', 'calcs') {
+          foreach ($b in $env:BOOKS.Split(' ')) {
             $result = (Get-ChildItem "out/$b" -Directory | Where-Object Name -notlike '_*' | Select-Object -First 1).FullName
             python -m migrator.verify compare "$result" "work/$b"
             if ($LASTEXITCODE) { $bad = 1 }
@@ -82,7 +96,11 @@ jobs:
         if: always()
         run: |
           New-Item -ItemType Directory -Force save | Out-Null
-          Copy-Item work/* save -Recurse -Exclude load.json, queries -ErrorAction SilentlyContinue
+          Copy-Item work/* save -Recurse -Exclude load.json, queries, s2, s4, s5, s5-2, s6 -ErrorAction SilentlyContinue
+          foreach ($n in '2', '4', '5', '5-2', '6') {  # someone else's data: keep only the result
+            New-Item -ItemType Directory -Force "save/tutorial-s$n" | Out-Null
+            Copy-Item "work/s$n/NUMBERS_CHECK.md" "save/tutorial-s$n" -ErrorAction SilentlyContinue
+          }
           "commit $env:GITHUB_SHA, job ${{ job.status }}" | Out-File save/RUN.txt -Encoding utf8
           cd save
           git init -q -b numbers-check

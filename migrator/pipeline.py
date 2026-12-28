@@ -235,12 +235,17 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
 
     def save(v, conv, case: str) -> bool:
         ds = next((ws.datasources for ws in wb.worksheets if ws.name == v.sheet), [])
-        source = next((f for i, f in files.items() if i in ds), None)
+        source = next((files[i] for i in ds if i in files), None)
         if not v.sql or source is None:
             v.sql_problem = v.sql_problem or "the data is missing"
             return False
         try:
-            rows = source.query(re.sub(r"\{table:([^}]*)\}", lambda m: str(source.tables[m.group(1)]), v.sql))
+            def fill(sql, file):
+                return re.sub(r"\{table:([^}]*)\}", lambda m: str(file.tables[m.group(1)]), sql)
+            sql = fill(v.sql, source)
+            for n, (other, q) in enumerate(v.blends):
+                sql = sql.replace(f"{{blend:{n}}}", source.borrow(files[other], fill(q, files[other])))
+            rows = source.query(sql)
         except Exception as e:  # the engine rejected the query: report it, keep going
             v.sql_problem = str(e).split("\n")[0][:200]
             return False

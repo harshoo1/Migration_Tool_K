@@ -58,6 +58,16 @@ class In:
 
 
 @dataclass(frozen=True)
+class Given:
+    """A number already worked out elsewhere, such as one from a blended data source."""
+
+    dax: str
+    sql: str
+    type: str
+    home: str = ""  # related table whose rows decide where it shows
+
+
+@dataclass(frozen=True)
 class Lod:
     kind: str  # FIXED, INCLUDE, EXCLUDE, TABLE
     dims: tuple

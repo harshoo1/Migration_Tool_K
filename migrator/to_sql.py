@@ -63,6 +63,8 @@ class ToSql:
                 return "(" + s(self.f.tree(self.ds, n.name)) + ")"
             name = quote(col.remote or col.name)
             return f"{quote(col.table)}.{name}" if self.many else name
+        if isinstance(n, F.Given):
+            return n.sql
         if isinstance(n, F.Un):
             return f"(NOT {s(n.arg)})" if n.op == "NOT" else f"(-{s(n.arg)})"
         if isinstance(n, F.Bin):
