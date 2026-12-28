@@ -264,7 +264,7 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
         (folder / f"{file}.dax").write_text(conv.check_query(v), encoding="utf-8")
         index.append({"id": f"sheet{len(index)}", "sheet": v.sheet, "case": case, "file": file,
                       "columns": [{"label": f.label, "measure": f.measure, "text_list": f.text_list} for f in v.fields()],
-                      "row_shown": any(f.kind == "true" for f in v.filters)})
+                      "row_shown": any(f.kind in ("true", "total") for f in v.filters)})
         if not case:
             done[v.sheet] = len(rows)
         return True

@@ -399,7 +399,10 @@ class ToDax:
             step = {"day": "({1} + {0})", "week": "({1} + 7 * {0})", "month": "EDATE({1}, {0})",
                     "quarter": "EDATE({1}, 3 * {0})", "year": "EDATE({1}, 12 * {0})",
                     "hour": "({1} + {0} / 24)", "minute": "({1} + {0} / 1440)"}.get(part)
-            if step and (step[:5] != "EDATE" or self.type(args[2]) == "date"):
+            if step and step[:5] == "EDATE" and self.type(args[2]) != "date":
+                step = step.replace("{1}", "INT({1})") + " + MOD({1}, 1)"  # EDATE drops the time of day
+                step = f"({step})"
+            if step:
                 return self.guarded(args[1:3], step, agg)
         if name == "DATEDIFF" and part in ("day", "week", "month", "quarter", "year", "hour", "minute", "second"):
             return self.guarded(args[1:3], "DATEDIFF({0}, {1}, %s)" % part.upper(), agg)
@@ -431,7 +434,7 @@ class ToDax:
             return f"COUNTROWS({table})"
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.f.uses_param(self.ds, arg.name)
         rows = table
-        if name in ONCE and self.f.holds_lod(self.ds, arg):
+        if name in ONCE and self.f.holds_lod(self.ds, arg) and not self.f.counted_by_row(self.ds, arg):
             # Tableau takes each result of a level-of-detail expression once, not once per row.
             lod = self.f.lod(self.ds, arg)
             if lod is None:
@@ -458,7 +461,10 @@ class ToDax:
         if name not in AGG:
             raise Unsupported(f"there is no rule for {name}")
         if self.type(arg) == "boolean" and name in ("MIN", "MAX"):
-            raise Unsupported(f"{name} of a true/false field")
+            self.n += 1
+            m = f"_b{self.n}"
+            one = f"(VAR {m} = {inner} RETURN IF(ISBLANK({m}), BLANK(), INT({m})))"
+            return f"(VAR {m}x = {name}X({rows}, {one}) RETURN IF(ISBLANK({m}x), BLANK(), {m}x = 1))"
         fn = AGG[name]
         if column:
             out = f"{fn}({inner})"

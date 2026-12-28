@@ -109,6 +109,28 @@ class Fields:
                     return True
         return False
 
+    def counted_by_row(self, ds: str, node) -> bool:
+        """True if a formula gives a value of the row itself, so it is certain that every row counts.
+
+        Level-of-detail results may take part, as in IF [Date] = {MAX([Date])} THEN [Sales] END.
+        """
+        if isinstance(node, F.Ref):
+            if self.is_param(node) or node.ds not in (None, ds):
+                return False
+            t = self.tree(ds, node.name)
+            return t is None or self.counted_by_row(ds, t)
+        if isinstance(node, F.If):
+            results = [v for _, v in node.branches] + ([node.other] if node.other is not None else [])
+            real = [v for v in results if not isinstance(v, F.Lit)]
+            return bool(real) and all(self.counted_by_row(ds, v) for v in real)
+        if isinstance(node, F.Bin) and node.op in "+-*/":
+            return self.counted_by_row(ds, node.left) or self.counted_by_row(ds, node.right)
+        if isinstance(node, F.Un) and node.op == "-":
+            return self.counted_by_row(ds, node.arg)
+        if isinstance(node, F.Call) and node.name in ("ZN", "ABS", "ROUND", "INT", "FLOAT"):
+            return self.counted_by_row(ds, node.args[0])
+        return False
+
     def is_param(self, ref: F.Ref) -> bool:
         return ref.ds == "Parameters"
 

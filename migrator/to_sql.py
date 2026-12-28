@@ -104,14 +104,14 @@ class ToSql:
             return None
         lod = self.f.lod(self.ds, node.args[0])
         if lod is None:
-            return None
+            return None  # sql() works it out, or says why not
         total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else f"{AGG[node.name]}(v)"
         return [self.sql(d) for d in lod.dims], self.sql(lod), total
 
     def call(self, n: F.Call) -> str:
         s, a = self.sql, n.args
         if F.is_aggregate(n):
-            if n.name in ONCE and self.f.holds_lod(self.ds, a[0]):
+            if n.name in ONCE and self.f.holds_lod(self.ds, a[0]) and not self.f.counted_by_row(self.ds, a[0]):
                 raise Unsupported("no expected value for a total of level-of-detail results inside a longer formula")
             if isinstance(a[0], F.Ref) and self.f.type(self.ds, a[0]) == "table":
                 return "count(*)"
@@ -133,6 +133,9 @@ class ToSql:
             if n.name == "DATEPART":
                 return f"extract({a[0].value} from {s(a[1])})"
             return f"date_trunc('{a[0].value}', cast({s(a[1])} as timestamp))"
+        if n.name == "DATEADD" and len(a) == 3 and isinstance(a[0], F.Lit) and a[0].value in ("day", "week", "month", "quarter", "year"):
+            many, part = {"week": (7, "day"), "quarter": (3, "month"), "year": (12, "month")}.get(a[0].value, (1, a[0].value))
+            return f"(cast({s(a[2])} as timestamp) + ({s(a[1])}) * {many} * INTERVAL '1' {part})"
         if n.name == "DATEDIFF" and len(a) == 3 and isinstance(a[0], F.Lit) and a[0].value in ("day", "month", "quarter", "year"):
             x, y = s(a[1]), s(a[2])
             if a[0].value == "day":

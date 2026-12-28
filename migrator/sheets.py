@@ -142,6 +142,8 @@ class SheetConverter:
         self.make_total_filters()
         self.layout()
         self.title()
+        if not v.fields() and v.status != "manual":
+            v.manual("Nothing on this sheet could be shown in Power BI.")
         self.calcs_fit()
         self.across_tables()
         if self.joins and self.gates:
@@ -616,6 +618,9 @@ class SheetConverter:
         col = self.m.fields.column(i.ds, i.column)
         if i.table_calc:
             raise Unsupported(f"a table calculation on [{col.caption}]")
+        bad = None if self.m.fields.blends(i.ds, F.Ref(i.column)) else self.m.blocked(i.ds, F.Ref(i.column))
+        if bad:
+            raise Unsupported(f"[{bad}] could not be converted")
         if f.kind == "top":
             return self.top(f, col)
         node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
@@ -1016,7 +1021,8 @@ class SheetConverter:
         self.add("Y", *distinct)
         if series:
             self.add("Series", *series)
-            shown = self.m.fields.column(series[0].ds, series[0].column).aliases
+            known = self.m.wb.datasources[series[0].ds].columns if series[0].ds in self.m.wb.datasources else {}
+            shown = known[series[0].column].aliases if series[0].column in known else {}
             v.colors = {shown.get(k, k): c for k, c in self.ws.colors.get(series[0].column, {}).items()}
         if other:
             self.add("Rows", *other)
@@ -1059,6 +1065,9 @@ class SheetConverter:
                 node = F.Call("ATTR", (node,))
             parts.append(F.Call("IFNULL", (F.Call("STR", (node,)), F.Lit("", "string"))))
         try:
+            for p in parts:
+                if not self.m.fields.blends(self.ds, p) and self.m.blocked(self.ds, p):
+                    raise Unsupported(f"it uses [{self.m.blocked(self.ds, p)}], which was not converted")
             node = parts[0]
             for p in parts[1:]:
                 node = F.Bin("+", node, p)

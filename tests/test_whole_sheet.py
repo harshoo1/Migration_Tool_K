@@ -35,7 +35,11 @@ FORMULAS = {  # name: (type, formula)
     "busiest": ("integer", f"{{FIXED : MAX(IF YEAR([Date]) = {YEAR} THEN {MONTHLY} END)}}"),
     "all cy": ("integer", "{SUM([cy])}"), "cust cy": ("integer", "{FIXED [Cust] : SUM([cy])}"),
     "days": ("integer", f"IF YEAR([Date]) = {YEAR} THEN DATEDIFF('day', [Date], [Ship]) END"),
-    "share": ("real", "[Sales] / {FIXED [Cust] : SUM([Sales])}"),
+    "share": ("real", "IF [Region] = 'North' THEN {FIXED [Cust] : SUM([Sales])} END"),
+    "latest": ("integer", "IF [Date] = {MAX([Date])} THEN [Sales] END"),
+    "month before": ("integer", "IF DATETRUNC('month', [Date]) = DATEADD('month', -1, {MAX(DATETRUNC('month', [Date]))}) THEN [Sales] END"),
+    "year before": ("integer", "IF YEAR([Date]) = YEAR(DATEADD('year', -1, {MAX([Date])})) THEN [Sales] END"),
+    "any big": ("integer", "IF MAX([Sales] > 60) THEN 1 ELSE 0 END"), "all big": ("integer", "IF MIN([Sales] > 60) THEN 1 ELSE 0 END"),
     "place": ("integer", "RANK_UNIQUE(SUM([Sales]))"), "bare": ("string", "Cust+[Region]"),
     "up": ("boolean", "SUM([cy]) > 30"),
 }
@@ -88,6 +92,8 @@ SHEETS = {
     "top 2 in north": sheet("top 2 in north", [CUST], [SALES], filters=top(2, "SUM([cy])") + member("Region", "&quot;North&quot;")),
     "top 1 always": sheet("top 1 always", [CUST], [SALES], filters=top(1, "SUM([Sales])")),
     "details": sheet("details", [BOSS], ["avg:monthly:qk", "avg:busiest:qk", "avg:all cy:qk", "avg:cust cy:qk", "sum:days:qk", "sum:all cy:qk", "sum:cust cy:qk"]),
+    "dates": sheet("dates", [CUST], ["sum:latest:qk", "sum:month before:qk", "sum:year before:qk"]),
+    "big": sheet("big", [CUST], ["usr:any big:qk", "usr:all big:qk"]),
     "place": sheet("place", ["usr:place:ok", CUST], cols=[SALES]),
     "bare": sheet("bare", ["none:bare:nk"], [SALES]),
     # Refused:
@@ -189,6 +195,15 @@ def test_level_of_detail_ignores_filters_from_related_tables(done):
     assert numbers() == {"Joe": [2.5, 3, 160, 35, 0, 160, 70], "Sue": [2, 3, 160, 55, 12, 160, 110]}
 
 
+def test_rows_compared_with_a_level_of_detail_result(done):
+    # The last date is 12 February 2024, when cat bought 5 and 15. The month before is January 2024.
+    assert rows(done, "dates") == [("ann", "\\N", "20", "100"), ("bob", "\\N", "\\N", "10"), ("cat", "20", "\\N", "\\N")]
+
+
+def test_largest_and_smallest_of_true_and_false(done):
+    assert rows(done, "big") == [("ann", "1", "0"), ("bob", "0", "0"), ("cat", "1", "0")]
+
+
 def test_a_total_that_mixes_row_values_with_level_of_detail_is_refused(done):
     assert done[1]["mixed detail"]["status"] == "manual"
 
@@ -220,3 +235,9 @@ def test_tables_that_sort_text_differently_can_be_related(tmp_path):
         assert not file.runs("SELECT 1 FROM a, b WHERE a.k = b.k LIMIT 0")
         assert file.runs('SELECT 1 FROM a, b WHERE (a.k COLLATE "binary") = (b.k COLLATE "binary") LIMIT 0')
         file.close()
+
+
+def test_the_comparison_knows_which_queries_have_a_column_for_hidden_rows(done):
+    for x in json.loads((done[0] / "checks" / "_index.json").read_text()):
+        query = (done[0] / "checks" / f"{x['file']}.dax").read_text()
+        assert x["row_shown"] == ('"(row shown)"' in query), x["sheet"]
