@@ -99,6 +99,41 @@ class Fields:
             node = self.tree(ds, node.name)
         return node if isinstance(node, F.Lod) else None
 
+    def on_sheet(self, ds: str, node) -> bool:
+        """True if a formula holds a table calculation, so its value depends on the sheet that shows it."""
+        for n in F.walk(node):
+            if isinstance(n, F.Call) and F.is_table_calc(n):
+                return True
+            if isinstance(n, F.Ref) and not self.is_param(n) and n.ds in (None, ds):
+                t = self.tree(ds, n.name)
+                if t is not None and self.on_sheet(ds, t):
+                    return True
+        return False
+
+    def typed_parts(self, ds: str, node, inside: bool = False) -> None:
+        """Raise if one of the table calculations in a formula has no rule."""
+        if isinstance(node, F.Call) and F.is_table_calc(node):
+            if inside:
+                raise F.FormulaError("a table calculation inside another one")
+            arg = typed_part(node)[1]
+            return self.typed_parts(ds, arg, True) if arg is not None else None
+        if isinstance(node, F.Ref) and not self.is_param(node) and node.ds in (None, ds):
+            t = self.tree(ds, node.name)
+            return self.typed_parts(ds, t, inside) if t is not None else None
+        for c in F.children(node):
+            self.typed_parts(ds, c, inside)
+
+    def fills_empty(self, ds: str, n) -> bool:
+        """True if a total can have a value where there are no rows, as ZN(SUM([Sales])) does."""
+        if isinstance(n, (F.If, F.Lod)) or (isinstance(n, F.Call) and n.name in ("ZN", "IFNULL", "ISNULL", "IIF")):
+            return True
+        if isinstance(n, F.Call) and F.is_aggregate(n):
+            return False
+        if isinstance(n, F.Ref) and not self.is_param(n):
+            t = self.tree(ds, n.name)
+            return t is not None and self.fills_empty(ds, t)
+        return any(self.fills_empty(ds, c) for c in F.children(n))
+
     def holds_lod(self, ds: str, node) -> bool:
         for n in F.walk(node):
             if isinstance(n, F.Lod):
@@ -219,25 +254,53 @@ class Fields:
         return "real"
 
 
-def typed_calc(c, tree) -> tuple:
-    """A table calculation written as a formula: (what it does, the number it works on)."""
-    def number(n):
-        if isinstance(n, F.Un) and n.op == "-":
-            return -number(n.arg)
-        if isinstance(n, F.Lit) and n.type == "integer":
-            return n.value
-        raise F.FormulaError("a table calculation whose window is not made of plain numbers")
+def whole_number(n) -> int:
+    if isinstance(n, F.Un) and n.op == "-":
+        return -whole_number(n.arg)
+    if isinstance(n, F.Lit) and n.type == "integer":
+        return n.value
+    raise F.FormulaError("a table calculation whose window is not made of plain numbers")
+
+
+RANKS = {"RANK": "Competition", "RANK_DENSE": "Dense", "RANK_MODIFIED": "ModifiedCompetition", "RANK_UNIQUE": "Unique"}
+
+
+def rank_style(call) -> str:
+    args = call.args
+    way = args[1].value.lower() if len(args) == 2 and isinstance(args[1], F.Lit) else "desc" if len(args) == 1 else ""
+    if way not in ("asc", "desc"):
+        raise F.FormulaError("a rank whose direction is not asc or desc")
+    return f"{RANKS[call.name]},{'Ascending' if way == 'asc' else 'Descending'}"
+
+
+def typed_calc(c, tree) -> tuple | None:
+    """A formula that is one table calculation: (what it does, the number it works on). None if it is more than that."""
     if isinstance(tree, F.Call) and not any(isinstance(n, F.Call) and F.is_table_calc(n) for a in tree.args for n in F.walk(a)):
         name, args = tree.name, tree.args
-        style = {"RANK": "Competition", "RANK_DENSE": "Dense", "RANK_MODIFIED": "ModifiedCompetition", "RANK_UNIQUE": "Unique"}.get(name)
-        if style and len(args) in (1, 2):
-            way = args[1].value.lower() if len(args) == 2 and isinstance(args[1], F.Lit) else "desc" if len(args) == 1 else ""
-            if way in ("asc", "desc"):
-                return replace(c, kind="Rank", rank=f"{style},{'Ascending' if way == 'asc' else 'Descending'}"), args[0]
+        if name in RANKS and args:
+            return replace(c, kind="Rank", rank=rank_style(tree)), args[0]
         if name == "RUNNING_SUM" and len(args) == 1:
             return replace(c, kind="CumTotal"), args[0]
-        if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX") and len(args) == 3:
-            a, z = number(args[1]), number(args[2])
+        if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX") and len(args) == 3 and not isinstance(args[1], F.Call):
+            a, z = whole_number(args[1]), whole_number(args[2])
             if a <= 0 <= z:
                 return replace(c, kind="WindowTotal", fn=name[7:].title(), window=(a, z)), args[0]
-    raise F.FormulaError("a table calculation formula with no rule")
+    return None
+
+
+def typed_part(call) -> tuple:
+    """A table calculation inside a longer formula: (what it does, the number it works on, how many rows away)."""
+    name, args = call.name, call.args
+    if name in ("INDEX", "SIZE", "FIRST", "LAST") and not args:
+        return name, None, 0
+    if name == "LOOKUP" and len(args) == 2:
+        return name, args[0], whole_number(args[1])
+    if name in RANKS and args:
+        rank_style(call)
+        return "RANK", args[0], 0
+    if name == "TOTAL" and len(args) == 1:
+        return name, args[0], 0
+    if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX", "WINDOW_COUNT"):
+        if len(args) == 1 or args[1:] == (F.Call("FIRST", ()), F.Call("LAST", ())):
+            return name, args[0], 0
+    raise F.FormulaError(f"{name} is used in a way that has no rule yet")

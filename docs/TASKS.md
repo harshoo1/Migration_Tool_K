@@ -10,11 +10,15 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group A: table calculations (`sheets.py`, `formula.py`, `to_dax.py`)
 
-**1. Typed table calculations.** 26 sheets in 7 dashboards, 7 alone. WINDOW_MAX, WINDOW_MIN, INDEX, SIZE, LOOKUP and TOTAL written in a formula, often inside IF, for example to colour the highest bar. Today only a typed rank, running sum or window standing alone is converted (`typed_calc` in `fields.py`).
+**2. Filters on a table calculation.** 15 sheets in 4 dashboards, 7 alone, such as `INDEX() <= 10` or `RANK_UNIQUE(SUM([Sales])) <= 5`. Tableau applies them last, after all numbers are worked out, so they must hide rows without changing totals. The value itself is already worked out by `composed` in `sheets.py`; what is missing is using it as a filter, and keeping percent of total and other table calculations on the sheet unchanged by it.
 
-**2. Filters on a table calculation.** 15 sheets in 4 dashboards, 7 alone. Tableau applies them last, after all numbers are worked out, so they must hide rows without changing totals. Needs task 1 for most.
+**3. Moving calculations along weeks.** 10 sheets of Supply chain, all alone. They run along the week number (`wk`). `to_sql.py` has no week, and Tableau's first day of the week is a setting of the data source.
 
-**3. Running and moving calculations along several fields.** 10 sheets in one dashboard, plus 10 more, alone, where the rows could not be counted for the gap test. Look for the second group first: the reason is not known yet.
+**19. Calculations along text in a fixed order.** 10 sheets of Supply chain, all alone. A percent difference between two text values ("Last 7 Days" and "Previous 7 Days") whose order is set by hand (`manual-sort`). The order must become a number both tools share.
+
+**20. Table calculations on sheets with a field on Colour or Detail.** 4 sheets in 3 dashboards, 2 alone. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
+
+**21. More typed table calculations.** WINDOW_MEDIAN, RUNNING_SUM inside a formula, and one table calculation inside another. The Email Marketing flow chart uses them, but also needs polygons.
 
 ## Group B: filters (`workbook.py`, `sheets.py`)
 

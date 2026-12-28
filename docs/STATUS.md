@@ -7,7 +7,7 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 133 of 250 sheets convert. The rest are listed as not converted, with the reason.
+- On 12 real dashboards from Tableau Public, 138 of 250 sheets convert. The rest are listed as not converted, with the reason.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked.
 
 ## Phases
@@ -17,7 +17,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 2. Test bench | Expected numbers, comparison on Microsoft Analysis Services at every push | Reference exports from Tableau itself |
 | 3. One workbook, end to end | The Urban Audit sample: 16 of 16 sheets match | Opening it in Power BI |
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
-| 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations | Most typed table calculations, INCLUDE, EXCLUDE |
+| 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside | Filters on table calculations, medians and nested table calculations, INCLUDE, EXCLUDE |
 | 6. Visuals | Common charts, tables, simple maps, filters, layout | Several axes or chart types on a sheet, Gantt, reference lines, actions, stories |
 | 7. Pilot, 8. Power BI to Tableau | Nothing | Everything |
 
@@ -51,7 +51,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Representatives Animated | 3 of 5 |
 | Merchandise Sales Dashboard | 17 of 35 |
 | Sales Summary | 2 of 5 |
-| Superstore Performance, Executive Summary | 10 of 29 |
+| Superstore Performance, Executive Summary | 15 of 29 |
 | CRM Sales Dashboard | 4 of 16 |
 | Supply chain Dashboard | 6 of 35 |
 | Email Marketing Campaign Dashboard | 38 of 50 |

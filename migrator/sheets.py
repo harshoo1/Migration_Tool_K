@@ -14,8 +14,8 @@ from dataclasses import dataclass, field, replace
 from . import formula as F
 from . import links
 from .data import quote
-from .fields import typed_calc
-from .model import Instance, TextRun, Worksheet
+from .fields import rank_style, typed_calc, typed_part
+from .model import Instance, TableCalc, TextRun, Worksheet
 from .semantic import DATE_PARTS, DATE_TRUNCS, Model, fixed_bin
 from .to_dax import ToDax, Unsupported, quote_column, quote_table
 from .to_sql import ToSql
@@ -100,7 +100,8 @@ class Visual:
 
     def manual(self, message: str) -> None:
         self.status = "manual"
-        self.notes.append(message)
+        if message not in self.notes:
+            self.notes.append(message)
 
     def check(self, message: str) -> None:
         if self.status == "converted":
@@ -425,7 +426,10 @@ class SheetConverter:
         if c is None:
             raise Unsupported("this kind of table calculation, or a setting on it")
         if c.kind == "Typed":
-            c, node = typed_calc(c, self.m.fields.tree(i.ds, i.column))
+            single = typed_calc(c, self.m.fields.tree(i.ds, i.column))
+            if single is None:
+                return self.composed(i, c)
+            c, node = single
             col = self.m.fields.column(i.ds, i.column)
             bad = self.m.blocked(i.ds, node)
             if bad or self.m.fields.blends(i.ds, node):
@@ -440,10 +444,7 @@ class SheetConverter:
         along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
         if None in along + rest:
             raise Unsupported("a table calculation over a field that was not converted")
-        homes = base.homes.union(*(f.homes for f in along + rest), {h for h, _ in self.filter_homes})
-        if len(homes) != 1:
-            raise Unsupported("a table calculation over fields of several related tables")
-        self.calc_home = next(iter(homes))
+        self.one_home([base, *along, *rest])
         fmt, b = self.m.fields.column(self.ds, i.column).fmt, base.ref
         if c.kind == "PctTotal":
             clear = ", ".join(f"ALLSELECTED({f.ref})" for f in along)
@@ -492,6 +493,118 @@ class SheetConverter:
             self.m.add_measure(self.ds, key, title or name, dax, fmt, base.table)
         return Field(base.table, self.m.by_key[key], True, title or name, "real", i.column, base.sql, base.homes, calc=spec)
 
+    def one_home(self, fields: list[Field]) -> None:
+        homes = frozenset().union(*(f.homes for f in fields), {h for h, _ in self.filter_homes})
+        if len(homes) != 1:
+            raise Unsupported("a table calculation over fields of several related tables")
+        self.calc_home = next(iter(homes))
+
+    def composed(self, i: Instance, c) -> Field:
+        """A formula with table calculations in it, such as IF SUM([Sales]) = WINDOW_MAX(SUM([Sales])) THEN "Max" END.
+
+        Each total becomes a measure of its own. Each table calculation is then worked out from those,
+        in DAX and in SQL, and the formula around them follows the usual rules.
+        In the SQL, {b0} stands for the first total, {part} for PARTITION BY and {order} for the row order.
+        """
+        fields, col = self.m.fields, self.m.fields.column(i.ds, i.column)
+        along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
+        if None in along + rest:
+            raise Unsupported("a table calculation over a field that was not converted")
+        bases: list[Field] = []
+
+        def base(node) -> tuple[Field, str]:
+            if self.m.blocked(i.ds, node) or fields.blends(i.ds, node):
+                raise Unsupported(f"[{col.caption}] uses a field that could not be converted")
+            name = f"Number {len(bases) + 1} behind {col.caption}"
+            inner = node.args[0] if isinstance(node, F.Call) and F.is_aggregate(node) else node
+            if isinstance(inner, F.Ref):  # the name it would have on a sheet of its own
+                words = "" if inner is node else AGG_WORDS.get(node.name, node.name) + " "
+                name = words + fields.column(i.ds, inner.name).caption
+            f = self.gated(node, name, col.caption, fields.type(i.ds, node), None, i.column)
+            if f not in bases:
+                bases.append(f)
+            self.one_home([f, *along, *rest])
+            return f, f"{{b{bases.index(f)}}}"
+
+        def change(node):
+            if isinstance(node, F.Ref) and not fields.is_param(node):
+                if node.ds in (None, i.ds) and fields.on_sheet(i.ds, node):
+                    return change(fields.tree(i.ds, node.name))
+                if not fields.is_agg(i.ds, node.name):
+                    raise Unsupported(f"[{col.caption}] reads a row field next to a table calculation")
+            elif isinstance(node, F.Call) and F.is_table_calc(node):
+                kind, arg, step = typed_part(node)
+                f, sql = base(arg) if arg is not None else (None, "")
+                dax, sql = self.calc_part(node, kind, arg, step, f, sql, along, rest)
+                counts = kind in ("INDEX", "SIZE", "FIRST", "LAST", "RANK", "WINDOW_COUNT")
+                return F.Given(dax, sql, "integer" if counts else "real" if kind == "WINDOW_AVG" else f.kind)
+            elif not (isinstance(node, F.Lod) or (isinstance(node, F.Call) and F.is_aggregate(node))):
+                return F.rebuild(node, change)
+            if isinstance(node, F.Ref) and fields.is_param(node):
+                return node
+            f, sql = base(node)
+            return F.Given(f.ref, sql, f.kind)
+        node = change(fields.tree(i.ds, i.column))
+        self.one_home([*bases, *along, *rest])
+        t = ToDax(fields, self.m.names, self.ds, inline=True)
+        table = self.m.names.table(self.ds, self.calc_home)
+        dax = t.wrap(f"IF(ISEMPTY({quote_table(table)}), BLANK(), {t.agg(node)})")
+        for n in t.notes:
+            self.v.check(n)
+        key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), tuple(self.gates))
+        if key not in self.m.by_key:
+            self.m.add_measure(self.ds, key, col.caption, dax, col.fmt, table)
+        sql = self.sql(node) if all(f.sql for f in bases) else None
+        spec = ("Composed", key[3], key[4], c, bases)
+        return Field(table, self.m.by_key[key], True, col.caption, fields.type(self.ds, node), i.column, sql,
+                     frozenset({self.calc_home}), calc=spec)
+
+    def calc_part(self, call, kind: str, arg, step: int, f: Field | None, v: str, along: list[Field], rest: list[Field]) -> tuple[str, str]:
+        """One table calculation of a longer formula, as (DAX, SQL)."""
+        table = quote_table(along[0].table)
+        self.one_home([*([f] if f else []), *along, *rest])
+        spans = [f"ALLSELECTED({d.ref})" for d in along]
+        cells = spans[0] if len(spans) == 1 else f"CROSSJOIN({', '.join(spans)})"
+        rows = f"FILTER({cells}, NOT ISEMPTY(CALCULATETABLE({table})))"
+        filled = arg is not None and self.m.fields.fills_empty(self.ds, arg)
+        ordered = kind in ("INDEX", "FIRST", "LAST", "LOOKUP")
+        if self.gates and (filled or f is None or ordered):
+            raise Unsupported("a table calculation that counts rows, on a sheet filtered by a parameter")
+        if ordered:
+            self.one_order(along)
+            self.no_gaps(f, along[0], rest, nulls=False)
+        elif kind == "SIZE" or filled:
+            self.no_missing_cells(along, rest)
+        if kind == "TOTAL":
+            if not (isinstance(arg, F.Call) and arg.name in ("SUM", "COUNT")):
+                raise Unsupported("TOTAL of something other than a sum or count")
+            return f"CALCULATE({f.ref}, {', '.join(spans)})", f"sum({v}) OVER ({{part}})"
+        if kind.startswith("WINDOW_"):
+            fn = kind[7:]
+            x = {"SUM": "SUMX", "AVG": "AVERAGEX", "MIN": "MINX", "MAX": "MAXX", "COUNT": "COUNTX"}[fn]
+            return f"{x}({rows}, {f.ref})", f"{fn.lower()}({f'cast({v} as double precision)' if fn == 'AVG' else v}) OVER ({{part}})"
+        if kind == "SIZE":
+            return f"COUNTROWS({rows})", "count(*) OVER ({part})"
+        if kind == "RANK":
+            style, direction = rank_style(call).split(",")
+            if style == "Unique":
+                by = ", ".join(["v", *(f"k{len(along) + n}" for n in range(len(rest)))])
+                self.v.must_hold.append((f"SELECT count(*) = 0 FROM (SELECT v FROM {self.cells(f, along + rest)} WHERE v IS NOT NULL GROUP BY {by} HAVING count(*) > 1) AS t",
+                                         "A rank has ties, and Tableau does not say which comes first."))
+            return f"({self.rank_dax(TableCalc('Rank', '', rank=f'{style},{direction}'), f.ref, along)})", rank_sql(style, direction, v, "{part} ")
+        d = along[0].ref
+        if kind == "LOOKUP":
+            if step == 0:
+                return f.ref, v
+            side, far, near = ("<", "DESC", "ASC") if step < 0 else (">", "ASC", "DESC")
+            dax = (f"(VAR _now = MAX({d}) VAR _steps = TOPN({abs(step)}, FILTER({rows}, {d} {side} _now), {d}, {far}) "
+                   f"RETURN IF(COUNTROWS(_steps) = {abs(step)}, CALCULATE({f.ref}, TOPN(1, _steps, {d}, {near}))))")
+            return dax, f"{'lag' if step < 0 else 'lead'}({v}, {abs(step)}) OVER ({{part}} {{order}})"
+        before = f"(VAR _now = MAX({d}) RETURN COUNTROWS(FILTER({rows}, {d} <= _now)))"
+        place = "row_number() OVER ({part} {order})"
+        return {"INDEX": (before, place), "FIRST": (f"(1 - {before})", f"(1 - {place})"),
+                "LAST": (f"(COUNTROWS({rows}) - {before})", f"(count(*) OVER ({{part}}) - {place})")}[kind]
+
     def one_order(self, along: list[Field]) -> None:
         """A calculation that goes from row to row needs one field with an order both tools share."""
         d, col = along[0], self.m.fields.column(self.ds, along[0].column)
@@ -514,19 +627,28 @@ class SheetConverter:
             count = f"COUNTROWS({before(sign + '=')})" if style == "ModifiedCompetition" else f"COUNTROWS({before(sign)}) + 1"
         return f"VAR _v = {b}\nRETURN\n    IF(ISBLANK(_v), BLANK(), {count})"
 
-    def no_gaps(self, base: Field, d: Field, rest: list[Field], nulls: bool) -> None:
-        """Tableau can fill gaps in a table before it counts rows back. Refuse a sheet with gaps instead of guessing."""
-        if base.sql is None or d.sql is None or any(f.sql is None for f in rest) or None in self.where:
+    def cells(self, base: Field | None, dims: list[Field]) -> str:
+        """SQL of the cells of the sheet: its fields as k0, k1 and so on, and the number as v."""
+        if any(f.sql is None for f in [*dims, *([base] if base else [])]) or None in self.where:
             raise Unsupported("a moving calculation whose rows could not be counted")
-        dims = [d, *rest]
-        cells = (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql} AS v FROM {self.source(self.calc_home)}"
-                 f"{' WHERE ' + ' AND '.join(self.where) if self.where else ''} GROUP BY {', '.join(str(n + 1) for n in range(len(dims)))}) AS c")
+        return (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql if base else 'count(*)'} AS v FROM {self.source(self.calc_home)}"
+                f"{' WHERE ' + ' AND '.join(self.where) if self.where else ''} GROUP BY {', '.join(str(n + 1) for n in range(len(dims)))}) AS c")
+
+    def no_missing_cells(self, along: list[Field], rest: list[Field]) -> None:
+        dims = [*along, *rest]
+        if len(dims) < 2:
+            return
+        cells = self.cells(None, dims)
+        full = " * ".join(f"(SELECT count(*) FROM (SELECT DISTINCT k{n} FROM {cells}) AS d{n})" for n in range(len(dims)))
+        self.v.must_hold.append((f"SELECT (SELECT count(*) FROM {cells}) = {full}",
+                                 "A table calculation runs over a table with missing cells, which Tableau may fill."))
+
+    def no_gaps(self, base: Field | None, d: Field, rest: list[Field], nulls: bool) -> None:
+        """Tableau can fill gaps in a table before it counts rows back. Refuse a sheet with gaps instead of guessing."""
+        cells = self.cells(base, [d, *rest])
         self.v.must_hold.append((f"SELECT count(k0) = count(*) FROM {cells}", "A moving calculation runs over an empty date or number."))
         if rest:
-            others = ", ".join(f"k{n}" for n in range(1, len(dims)))
-            self.v.must_hold.append((
-                f"SELECT (SELECT count(*) FROM {cells}) = (SELECT count(distinct k0) FROM {cells}) * (SELECT count(*) FROM (SELECT DISTINCT {others} FROM {cells}) AS o)",
-                "A moving calculation runs over a table with missing cells, which Tableau may fill."))
+            self.no_missing_cells([d], rest)
         if nulls:
             self.v.must_hold.append((f"SELECT count(v) = count(*) FROM {cells}", "A difference is taken from an empty number."))
         how = next((i.derivation for i in self.runs_along_shown(d)), "None")
@@ -1210,7 +1332,8 @@ class SheetConverter:
         where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
 
         def totals(dims, measures):
-            cols = [f"{f.sql} AS c{n}" for n, f in dims + measures]
+            cols = [f"{f.sql} AS c{n}" for n, f in dims + measures if not (f.calc and f.calc[0] == "Composed")]
+            cols += [f"{b.sql} AS x{n}_{k}" for n, f in measures if f.calc and f.calc[0] == "Composed" for k, b in enumerate(f.calc[4])]
             by = f" GROUP BY {', '.join(str(k + 1) for k in range(len(dims)))}" if dims else ""
             return f"(SELECT {', '.join(cols)} FROM {self.source(self.calc_home)}{where}{by})"
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
@@ -1219,9 +1342,15 @@ class SheetConverter:
         for n, f in enumerate(fields):
             value = f"b.c{n}"
             if f.calc:
-                kind, along, rest, c = f.calc
+                kind, along, rest, c = f.calc[:4]
                 part = [(k, d) for k, d in dims if d.ref in rest]
-                if kind == "PctTotal":
+                if kind == "Composed":
+                    value = f.sql.replace("{part}", f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)}" if part else "")
+                    order = next((k for k, d in dims if d.ref in along), 0)
+                    value = value.replace("{order}", f"ORDER BY b.c{order}")
+                    for k in range(len(f.calc[4])):
+                        value = value.replace(f"{{b{k}}}", f"b.x{n}_{k}")
+                elif kind == "PctTotal":
                     on = " AND ".join(f"b.c{k} IS NOT DISTINCT FROM t{n}.c{k}" for k, _ in part) or "TRUE"
                     source += f" LEFT JOIN {totals(part, [(n, f)])} AS t{n} ON {on}"
                     value = f"cast({value} as double precision) / nullif(t{n}.c{n}, 0)"
@@ -1243,10 +1372,7 @@ class SheetConverter:
                         if kind == "PctDiff":
                             value = f"(cast({value} as double precision) / nullif(abs({then}), 0))"
                     else:
-                        style, direction = c.rank.split(",")
-                        over = f"OVER ({restart}ORDER BY {value} {'DESC' if direction == 'Descending' else 'ASC'} NULLS LAST"
-                        place = {"Dense": f"dense_rank() {over})", "ModifiedCompetition": f"count({value}) {over} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"}.get(style, f"rank() {over})")
-                        value = f"CASE WHEN {value} IS NOT NULL THEN {place} END"
+                        value = rank_sql(*c.rank.split(","), value, restart)
             out.append(f"{value} AS c{n}")
         order = f" ORDER BY {', '.join(str(n + 1) for n, _ in dims)}" if dims else ""
         return f"SELECT {', '.join(out)} FROM {source}{order}"
@@ -1272,6 +1398,12 @@ class SheetConverter:
         t.ref = lambda n, agg: f.field.ref
         t.type = lambda n: f.field.kind if isinstance(n, F.Ref) else self.m.fields.type(self.ds, n)
         return t.truth(node, False)
+
+
+def rank_sql(style: str, direction: str, value: str, restart: str) -> str:
+    over = f"OVER ({restart}ORDER BY {value} {'DESC' if direction == 'Descending' else 'ASC'} NULLS LAST"
+    place = {"Dense": f"dense_rank() {over})", "ModifiedCompetition": f"count({value}) {over} RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)"}.get(style, f"rank() {over})")
+    return f"CASE WHEN {value} IS NOT NULL THEN {place} END"
 
 
 def condition(node, f, kind: str):

@@ -319,6 +319,21 @@ def children(n) -> list:
     return []
 
 
+def rebuild(n, change):
+    """The same node with each of its parts replaced."""
+    if isinstance(n, Un):
+        return Un(n.op, change(n.arg))
+    if isinstance(n, Bin):
+        return Bin(n.op, change(n.left), change(n.right))
+    if isinstance(n, Call):
+        return Call(n.name, tuple(change(a) for a in n.args))
+    if isinstance(n, If):
+        return If(tuple((change(c), change(v)) for c, v in n.branches), None if n.other is None else change(n.other))
+    if isinstance(n, In):
+        return In(change(n.arg), tuple(change(v) for v in n.values))
+    return n
+
+
 def walk(n):
     yield n
     for c in children(n):

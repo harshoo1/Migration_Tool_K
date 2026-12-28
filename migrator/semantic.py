@@ -153,8 +153,9 @@ class Model:
                 rec.notes.append("Reads another data source, so it is worked out on each sheet that shows it. It is not a field of its own.")
                 self.failed[(ds, col.name)] = "it reads another data source"
                 return
-            if isinstance(tree, F.Call) and F.is_table_calc(tree):
-                typed_calc(TableCalc("Typed", ""), tree)  # raises when there is no rule
+            if self.fields.on_sheet(ds, tree):
+                if typed_calc(TableCalc("Typed", ""), tree) is None:
+                    self.fields.typed_parts(ds, tree)  # raises when there is no rule
                 rec.status = "inline"
                 rec.notes.append("A table calculation, so it is worked out on each sheet that shows it. It is not a field of its own.")
                 self.failed[(ds, col.name)] = "it is a table calculation"

@@ -470,9 +470,13 @@ def linked_field(ref: str | None) -> tuple[str, str]:
 
 def table_calc(nodes) -> TableCalc | None:
     """Read a table calculation. None if any setting on it is unfamiliar."""
-    if len(nodes) != 1:
+    if not nodes:
         return None
     n = nodes[0]
+    for x in nodes[1:]:  # settings of the table calculations inside a formula: known only if all are the same
+        same = {k: v for k, v in x.attrib.items() if k != "field"} == n.attrib and "type" not in n.attrib
+        if not same or "field" not in x.attrib or [c.attrib for c in x] != [c.attrib for c in n]:
+            return None
     along = [n.get("ordering-field")] if n.get("ordering-field") else []
     along += [o.get("field") for o in n.findall("order")]
     names = [FIELD.search(a or "") for a in along]

@@ -3,6 +3,7 @@
 import csv
 import json
 from pathlib import Path
+from xml.sax.saxutils import quoteattr
 
 import pytest
 
@@ -17,7 +18,7 @@ ROWS = [(2020, "2020-01-05", "a", 10), (2021, "2020-02-05", "a", 20), (2022, "20
 COLUMNS = [("Year", "integer"), ("Date", "date"), ("Item", "string"), ("Sales", "integer")]
 YEAR, ITEM, MONTH, SUM = "none:Year:ok", "none:Item:nk", "tmn:Date:ok", "sum:Sales:qk"
 FORMULAS = {"typed avg": "WINDOW_AVG(SUM([Sales]), -1, 0)", "typed rank": "RANK_DENSE(SUM([Sales]))",
-            "typed run": "RUNNING_SUM(SUM([Sales]))", "per item": "AVG({FIXED [Item] : SUM([Sales])})", "odd": "SUM([Sales]) - WINDOW_AVG(SUM([Sales]), FIRST(), LAST())"}
+            "typed run": "RUNNING_SUM(SUM([Sales]))", "per item": "AVG({FIXED [Item] : SUM([Sales])})", "odd": "SUM([Sales]) - WINDOW_MEDIAN(SUM([Sales]))"}
 
 
 def top(count, field="SUM([Sales])", end="top", direction="DESC"):
@@ -94,13 +95,15 @@ SHEETS = {
 REFUSED = list(SHEETS)[15:]
 
 
-def book(folder: Path) -> Path:
+def book(folder: Path, formulas: dict = FORMULAS, sheets: dict = SHEETS) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
     (folder / "t.csv").write_text("Year,Date,Item,Sales\n" + "".join(f"{y},{d},{i},{'' if s is None else s}\n" for y, d, i, s in ROWS))
     cols = "".join(f"<column name='{n}' datatype='{t}' ordinal='{i}'/>" for i, (n, t) in enumerate(COLUMNS))
     records = "".join(f"<metadata-record class='column'><remote-name>{n}</remote-name><local-name>[{n}]</local-name>"
                       f"<parent-name>[t.csv]</parent-name><local-type>{t}</local-type></metadata-record>" for n, t in COLUMNS)
-    typed = "".join(f"<column name='[{n}]' caption='{n}' datatype='real' role='measure'><calculation class='tableau' formula='{f}'/></column>"
-                    for n, f in FORMULAS.items())
+    kinds = {"s~": "string", "b~": "boolean"}  # what a formula gives, written before it
+    typed = "".join(f"<column name='[{n}]' caption='{n}' datatype={kinds.get(f[:2], 'real')!r} role='measure'>"
+                    f"<calculation class='tableau' formula={quoteattr(f.split('~', 1)[-1])}/></column>" for n, f in formulas.items())
     (folder / "w.twb").write_text(f"""<workbook version='18.1'><datasources>
 <datasource name='Parameters'><column name='[N]' caption='How many' datatype='integer' param-domain-type='list' value='1'>
 <members><member value='1'/><member value='2'/><member value='4'/></members></column></datasource>
@@ -108,7 +111,7 @@ def book(folder: Path) -> Path:
 <connection class='textscan' directory='.' filename='t.csv'/></named-connection></named-connections>
 <relation connection='c' name='t.csv' table='[t#csv]' type='table'><columns header='yes' locale='en_US' separator=','>{cols}</columns></relation>
 <metadata-records>{records}</metadata-records></connection>{typed}</datasource></datasources>
-<worksheets>{''.join(SHEETS.values())}</worksheets></workbook>""")
+<worksheets>{''.join(sheets.values())}</worksheets></workbook>""")
     return folder / "w.twb"
 
 
