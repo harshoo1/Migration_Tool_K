@@ -93,6 +93,15 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 | Filter it cannot convert | Marks the sheet "Not converted", because its numbers would be wrong |
 | Damaged workbook or a link that needs sign-in | Stops with a message saying what to do |
 
+## Checking the numbers on a real DAX engine
+
+`.github/workflows/check-numbers.yml` runs on GitHub's Windows machine at every push that changes the code, the tests or the sample. It converts the sample and two small test workbooks, loads each model into Microsoft Analysis Services, runs every query in `checks/` and compares each value with the expected one (`verify.py`). The result is saved on the `numbers-check` branch.
+
+- Expected numbers come from the workbook's data through Tableau's data engine (Hyper), not from a Tableau screen.
+- A sheet that reads a list parameter is also tried with 10 other values of that list.
+- Numbers must agree to 9 digits. A row Power BI leaves out because all its numbers are empty is counted in the result.
+- Analysis Services runs the same formula language as Power BI but is not Power BI itself. It loads the model and queries, not the report pages, so looks and clicks are not checked.
+
 ## Not converted yet
 
 - Table calculations other than quick percent of total and running total (rank, difference, moving average, and those typed as formulas), INCLUDE and EXCLUDE
