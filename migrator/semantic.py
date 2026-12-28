@@ -110,8 +110,13 @@ class Model:
         self.wb, self.tables, self.helper = wb, tables, helper
         self.links: dict[str, list] = {}  # data source -> checked relations, see links.py
         self.fields = Fields(wb)
+        for ds in wb.datasources.values():
+            sizes = {i: len(tables[(ds.id, i)].rows) for i in ds.table_ids if tables.get((ds.id, i)) is not None}
+            if sizes:
+                self.fields.base[ds.id] = max(sizes, key=sizes.get)
         self.names = Names(wb, self.fields)
         self.names.measure_for = self.measure_for
+        self.names.key_column = self.key_column
         self.formulas: list[Formula] = []
         self.calculated: dict[str, list[dict]] = {}
         self.measures: dict[str, list[dict]] = {}
@@ -164,7 +169,7 @@ class Model:
             if bad:
                 raise Unsupported(f"it uses [{bad}], which was not converted")
             agg = self.fields.is_agg(ds, col.name)
-            t = ToDax(self.fields, self.names, ds)
+            t = ToDax(self.fields, self.names, ds, inline=agg or self.fields.uses_param(ds, col.name))
             if agg:
                 rec.dax = t.wrap(t.agg(tree))
                 self.add_measure(ds, ("calc", ds, col.name), col.caption, rec.dax, col.fmt)
@@ -249,6 +254,17 @@ class Model:
             if key not in self.by_key:
                 raise Unsupported(f"it uses [{self.fields.column(ds, name).caption}], which was not converted")
         return quote_column(self.by_key[key])
+
+    def key_column(self, ds: str, node) -> str:
+        """Reference to a helper column holding a formula that a level-of-detail expression groups by."""
+        table = self.names.table(ds, self.fields.home(ds, node))
+        key = ("key", ds, node)
+        if key not in self.by_key:
+            t = ToDax(self.fields, self.names, ds)
+            dax = t.row(node)
+            self.by_key[key] = self.names.new_column(table, "Level of detail key")
+            self.add_column(table, self.by_key[key], dax, self.fields.type(ds, node))
+        return quote_table(table) + quote_column(self.by_key[key])
 
     def date_column(self, ds: str, name: str, derivation: str) -> str | None:
         """A helper column holding a date part such as the year."""

@@ -9,7 +9,7 @@ from __future__ import annotations
 from . import formula as F
 from .data import quote
 from .fields import Fields
-from .to_dax import Unsupported
+from .to_dax import ONCE, Unsupported
 
 SIMPLE = {
     "ABS": "abs({0})", "SQRT": "sqrt({0})", "SQUARE": "power({0}, 2)", "POWER": "power({0}, {1})",
@@ -24,6 +24,7 @@ SIMPLE = {
     "STR": "cast({0} as text)", "DATE": "cast({0} as date)", "DATETIME": "cast({0} as timestamp)",
     "YEAR": "extract(year from {0})", "MONTH": "extract(month from {0})", "DAY": "extract(day from {0})",
     "QUARTER": "extract(quarter from {0})",
+    "SIN": "sin({0})", "COS": "cos({0})", "TAN": "tan({0})", "PI": "pi()",
     "IIF": "(CASE WHEN {0} THEN {1} WHEN NOT ({0}) THEN {2} END)",
 }
 AGG = {"SUM": "sum", "AVG": "avg", "MIN": "min", "MAX": "max", "COUNT": "count", "STDEV": "stddev_samp",
@@ -84,11 +85,34 @@ class ToSql:
             return f"(CASE {arms}{other} END)"
         if isinstance(n, F.Call):
             return self.call(n)
-        raise Unsupported("no expected value for level-of-detail expressions yet")
+        if isinstance(n, F.Lod) and n.kind in ("FIXED", "TABLE"):
+            home = self.f.home(self.ds, n) if self.many else ""
+            source = f"{{table:{home}}} AS {quote(home)}" if self.many else "{table:}"
+            if not n.dims:
+                return f"(SELECT {s(n.expr)} FROM {source})"
+            keys = [s(d) for d in n.dims]
+            same = " AND ".join(f"__k{i} IS NOT DISTINCT FROM {k}" for i, k in enumerate(keys))
+            return (f"(SELECT __v FROM (SELECT {', '.join(f'{k} AS __k{i}' for i, k in enumerate(keys))}, {s(n.expr)} AS __v "
+                    f"FROM {source} GROUP BY {', '.join(str(i + 1) for i in range(len(keys)))}) AS __lod WHERE {same})")
+        raise Unsupported("no expected value for this level-of-detail expression")
+
+    def once(self, node):
+        """For a total of level-of-detail results: (their keys, the value, the total of a column named v)."""
+        while isinstance(node, F.Ref) and not self.f.is_param(node):
+            node = self.f.tree(self.ds, node.name)
+        if not (isinstance(node, F.Call) and node.name in ONCE and node.name != "PERCENTILE"):
+            return None
+        lod = self.f.lod(self.ds, node.args[0])
+        if lod is None:
+            return None
+        total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else f"{AGG[node.name]}(v)"
+        return [self.sql(d) for d in lod.dims], self.sql(lod), total
 
     def call(self, n: F.Call) -> str:
         s, a = self.sql, n.args
         if F.is_aggregate(n):
+            if n.name in ONCE and self.f.holds_lod(self.ds, a[0]):
+                raise Unsupported("no expected value for a total of level-of-detail results inside a longer formula")
             if isinstance(a[0], F.Ref) and self.f.type(self.ds, a[0]) == "table":
                 return "count(*)"
             if n.name == "COUNTD":
@@ -109,6 +133,13 @@ class ToSql:
             if n.name == "DATEPART":
                 return f"extract({a[0].value} from {s(a[1])})"
             return f"date_trunc('{a[0].value}', cast({s(a[1])} as timestamp))"
+        if n.name == "DATEDIFF" and len(a) == 3 and isinstance(a[0], F.Lit) and a[0].value in ("day", "month", "quarter", "year"):
+            x, y = s(a[1]), s(a[2])
+            if a[0].value == "day":
+                return f"(cast({y} as date) - cast({x} as date))"
+            count = {"year": "extract(year from {0})", "quarter": "(extract(year from {0}) * 4 + extract(quarter from {0}))",
+                     "month": "(extract(year from {0}) * 12 + extract(month from {0}))"}[a[0].value]
+            return f"({count.format(y)} - {count.format(x)})"
         if n.name == "DATEPARSE" and isinstance(a[0], F.Lit):
             fmt = a[0].value.replace("yyyy", "YYYY").replace("dd", "DD")
             return f"to_timestamp({s(a[1])}, {self.text(fmt)})"

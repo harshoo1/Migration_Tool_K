@@ -42,6 +42,7 @@ class Field:
     homes: frozenset = frozenset()  # related tables it reads
     text_list: bool = False  # several values joined as text, so nothing and empty text look the same
     calc: tuple | None = None  # (kind, fields it runs along, fields it restarts for)
+    once: tuple | None = None  # for a total of level-of-detail results: SQL of (keys, value, total)
 
     @property
     def ref(self) -> str:
@@ -51,10 +52,25 @@ class Field:
 @dataclass
 class VisualFilter:
     field: Field
-    kind: str  # in, notin, range, true
+    kind: str  # in, notin, range, true, total (a measure that is 1 where the total passes)
     values: list = field(default_factory=list)
     low: str | None = None
     high: str | None = None
+
+
+@dataclass(frozen=True)
+class TopSet:
+    """The values a top filter keeps when their order changes with a parameter."""
+
+    node: object  # the total they are ordered by
+    ref: str
+    size: object
+
+    def dax(self, t: ToDax) -> str:
+        # ALL() clears every filter: Tableau picks the values before the sheet's other filters.
+        total = f"(VAR _one = {self.ref} RETURN CALCULATE({t.agg(self.node)}, ALL(), TREATAS({{_one}}, {self.ref})))"
+        rows = f"FILTER(CALCULATETABLE(VALUES({self.ref}), ALL()), NOT ISBLANK({total}))"
+        return f"TOPN({t.agg(self.size)}, {rows}, {total}, DESC)"
 
 
 @dataclass
@@ -121,7 +137,9 @@ class SheetConverter:
         self.filter_homes = []
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
+        self.totals, self.calc_home = [], ""
         self.filters()
+        self.make_total_filters()
         self.layout()
         self.title()
         self.calcs_fit()
@@ -168,6 +186,9 @@ class SheetConverter:
             if i.derivation != "None" and i.derivation not in DATE_PARTS and i.derivation not in DATE_TRUNCS:
                 raise Unsupported(f"'{i.derivation}' of [{col.caption}]")
             if self.m.fields.uses_param(i.ds, i.column):
+                if self.v.type == "tableEx" and col.datatype != "boolean" and self.m.fields.free(i.ds, F.Ref(i.column)):
+                    # One value for the whole sheet, so a measure shows it without changing the rows.
+                    return self.gated(F.Call("MIN", (F.Ref(i.column),)), col.caption, col.caption, col.datatype, col.fmt, i.column)
                 raise Unsupported(f"[{col.caption}] reads a parameter and is used as a category")
             sql = self.sql(self.tree(i))
             table = self.m.names.table_of(i.ds, i.column)
@@ -190,14 +211,28 @@ class SheetConverter:
     def homes(self, node) -> frozenset:
         if not self.many:
             return frozenset({""})
-        return self.m.fields.node_tables(self.ds, node) | {n.home for n in F.walk(node) if isinstance(n, F.Given)}
+        used = self.m.fields.node_tables(self.ds, node)
+        return used or frozenset({self.m.fields.home(self.ds, node)})
+
+    def source(self, home: str) -> str:
+        """The table to read in SQL, under the name formulas give it."""
+        return f"{{table:{home}}} AS {quote(home)}" if self.many else "{table:}"
 
     def gate(self, dax: str, t: ToDax) -> str:
         """Apply the sheet's parameter-driven filters to a measure."""
         for g in self.gates:
+            if isinstance(g, TopSet):
+                dax = f"CALCULATE({dax}, KEEPFILTERS({g.dax(t)}))"
+                continue
             table = self.m.names.table(self.ds, self.m.fields.home(self.ds, g))
             dax = f"CALCULATE({dax}, KEEPFILTERS(FILTER({quote_table(table)}, {t.truth(g, False)})))"
         return dax
+
+    def once(self, node):
+        try:
+            return ToSql(self.m.fields, self.ds, self.params).once(node)
+        except (Unsupported, F.FormulaError):
+            return None
 
     def sql(self, node) -> str | None:
         try:
@@ -269,7 +304,7 @@ class SheetConverter:
         if self.m.blocked(ds, F.Ref(name)) or self.m.fields.uses_param(ds, name) or self.m.fields.is_agg(ds, name):
             raise Unsupported(f"[{col.caption}] of a blended data source")
         node, links_ = F.Call(fn, (F.Ref(name),)), self.linked(ds)
-        t, q = ToDax(self.m.fields, self.m.names, ds), ToSql(self.m.fields, ds)
+        t, q = ToDax(self.m.fields, self.m.names, ds, inline=True), ToSql(self.m.fields, ds)
         same = ", ".join(f"TREATAS(VALUES({self.link_column(self.ds, a)}), {self.link_column(ds, b)})" for a, b in links_)
         dax, key = f"CALCULATE({t.agg(node)}, {same})", (ds, fn, name)
         home = ""
@@ -386,8 +421,6 @@ class SheetConverter:
         c = i.calc
         if c is None:
             raise Unsupported("this kind of table calculation, or a setting on it")
-        if self.many:
-            raise Unsupported("a table calculation over related tables")
         if c.kind == "Typed":
             c, node = typed_calc(c, self.m.fields.tree(i.ds, i.column))
             col = self.m.fields.column(i.ds, i.column)
@@ -404,6 +437,10 @@ class SheetConverter:
         along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
         if None in along + rest:
             raise Unsupported("a table calculation over a field that was not converted")
+        homes = base.homes.union(*(f.homes for f in along + rest), {h for h, _ in self.filter_homes})
+        if len(homes) != 1:
+            raise Unsupported("a table calculation over fields of several related tables")
+        self.calc_home = next(iter(homes))
         fmt, b = self.m.fields.column(self.ds, i.column).fmt, base.ref
         if c.kind == "PctTotal":
             clear = ", ".join(f"ALLSELECTED({f.ref})" for f in along)
@@ -479,7 +516,7 @@ class SheetConverter:
         if base.sql is None or d.sql is None or any(f.sql is None for f in rest) or None in self.where:
             raise Unsupported("a moving calculation whose rows could not be counted")
         dims = [d, *rest]
-        cells = (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql} AS v FROM {{table:}}"
+        cells = (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql} AS v FROM {self.source(self.calc_home)}"
                  f"{' WHERE ' + ' AND '.join(self.where) if self.where else ''} GROUP BY {', '.join(str(n + 1) for n in range(len(dims)))}) AS c")
         self.v.must_hold.append((f"SELECT count(k0) = count(*) FROM {cells}", "A moving calculation runs over an empty date or number."))
         if rest:
@@ -527,13 +564,14 @@ class SheetConverter:
         homes = self.homes(node)
         table = self.m.names.table(self.ds, next(iter(homes)) if len(homes) == 1 else "")
         if key not in self.m.by_key:
-            t = ToDax(self.m.fields, self.m.names, self.ds)
+            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
             dax = self.gate(t.agg(node), t)
             for n in t.notes:
                 self.v.check(n)
             taken = name.lower() in self.m.names.taken_measures
             self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and self.gates else ""), t.wrap(dax), fmt, table)
-        return Field(table, self.m.by_key[key], True, label, kind, column, self.sql(node), homes)
+        once = self.once(node)
+        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.sql(node), homes, once=once)
 
     def cell_text(self, i: Instance) -> Field | None:
         """A category shown as text in a grid cell."""
@@ -542,7 +580,7 @@ class SheetConverter:
             return plain
         key = ("text", self.ds, plain.name, tuple(self.gates))
         if key not in self.m.by_key:
-            t = ToDax(self.m.fields, self.m.names, self.ds)
+            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
             dax = f"CONCATENATEX(VALUES({plain.ref}), {plain.ref}, UNICHAR(10), {plain.ref})"
             self.m.add_measure(self.ds, key, plain.label + " (text)", t.wrap(self.gate(dax, t)), table=plain.table)
         sql = f"string_agg(distinct cast({plain.sql} as text), '\n')" if plain.sql else None
@@ -582,7 +620,7 @@ class SheetConverter:
             return self.top(f, col)
         node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
         if self.is_measure(i):
-            raise Unsupported(f"a filter on the total of [{col.caption}]")
+            return self.total_filter(f, node, col)
         self.where.append(self.sql(node))
         no_blanks = f.kind == "range" or (f.kind == "in" and None not in f.values)
         self.filter_homes.append((self.m.fields.home(self.ds, F.Ref(i.column)), no_blanks))
@@ -597,6 +635,22 @@ class SheetConverter:
             target = Field(target.table, raw, False, target.label, col.datatype, i.column)
         self.v.filters.append(VisualFilter(target, f.kind, f.values, f.low, f.high))
 
+    def total_filter(self, f, node, col) -> None:
+        """Keep the rows of the visual whose total passes."""
+        bad = self.m.blocked(self.ds, node)
+        if bad or self.m.fields.blends(self.ds, node) or any(isinstance(n, F.Call) and F.is_table_calc(n) for n in self.whole(node)):
+            raise Unsupported(f"a filter on the total of [{col.caption}]")
+        # A later filter can add a condition to every measure, so the measure is made after all filters are read.
+        self.totals.append((node, col))
+
+    def make_total_filters(self) -> None:
+        for node, col in self.totals:
+            try:
+                f = self.gated(F.If(((node, F.Lit(1, "integer")),), None), f"Filter on {col.caption}", "keep", "integer")
+                self.v.filters.append(VisualFilter(f, "total"))
+            except (Unsupported, F.FormulaError) as e:
+                self.v.manual(f"A filter was not converted: {e}.")
+
     def top(self, f, col) -> None:
         """Keep the N values with the largest total.
 
@@ -607,12 +661,12 @@ class SheetConverter:
         count, expression = f.top
         param = FIELD.search(count)
         others = [x for x in self.ws.filters if x is not f and (x.context or x.kind == "top")]
-        if self.many or i.derivation != "None" or self.joins:
-            raise Unsupported("a top filter over related tables, blends or date parts")
+        if i.derivation != "None" or self.joins:
+            raise Unsupported("a top filter over blends or date parts")
         if others or f.context:
             raise Unsupported("a top filter together with a context filter or another top filter")
         node = F.parse(expression)
-        if (self.m.fields.uses_param(i.ds, i.column) or self.m.fields.node_uses_param(self.ds, node)
+        if (self.m.fields.uses_param(i.ds, i.column)
                 or self.m.blocked(self.ds, node) or self.m.blocked(self.ds, F.Ref(i.column))
                 or not self.m.fields.node_is_agg(self.ds, node) or any(isinstance(n, F.Lod) for n in self.whole(node))):
             raise Unsupported(f"the order of the top filter on [{col.caption}]")
@@ -625,24 +679,28 @@ class SheetConverter:
             size = F.Lit(int(count), "integer")
         else:
             raise Unsupported(f"the size of the top filter on [{col.caption}]")
-        table = quote_table(self.m.names.table(self.ds))
+        home = self.m.fields.home(self.ds, F.Ref(i.column))
+        if self.many and self.homes(node) != {home}:
+            raise Unsupported("a top filter ordered by a total of another related table")
+        table = quote_table(self.m.names.table(self.ds, home))
+        moving = self.m.fields.node_uses_param(self.ds, node)  # the order changes with a parameter
         raw = quote_column(self.m.names.columns[(i.ds, i.column)])
         key = ("top", self.ds, i.column, node)
-        if key not in self.m.by_key:
+        if not moving and key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds)
 
             def total(value):
                 return f"CALCULATE({t.agg(node)}, ALL({table}), TREATAS({{{value}}}, {table}{raw}))"
             dax = (f"VAR _own = {table}{raw}\nVAR _total = {total('_own')}\nRETURN\n    IF(ISBLANK(_total), BLANK(), "
                    f"COUNTROWS(FILTER(ALL({table}{raw}), VAR _other = {table}{raw} RETURN {total('_other')} > _total)) + 1)")
-            self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds), f"Place of {col.caption} by {expression}".replace("[", "").replace("]", ""))
-            self.m.add_column(self.m.names.table(self.ds), self.m.by_key[key], t.wrap(dax), "integer")
+            self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds, home), f"Place of {col.caption} by {expression}".replace("[", "").replace("]", ""))
+            self.m.add_column(self.m.names.table(self.ds, home), self.m.by_key[key], t.wrap(dax), "integer")
         own, total_sql = self.sql(F.Ref(i.column)), self.sql(node)
         if own is None or total_sql is None:
             raise Unsupported(f"the top filter on [{col.caption}], because ties could not be looked for")
         places = (f"(SELECT {own} AS m, CASE WHEN {total_sql} IS NOT NULL THEN rank() OVER (ORDER BY {total_sql} DESC NULLS LAST) END AS place "
-                  "FROM {table:} GROUP BY 1) AS places")
-        place = F.Given(f"{table}{quote_column(self.m.by_key[key])}", f"(SELECT place FROM {places} WHERE m IS NOT DISTINCT FROM {own})", "integer")
+                  f"FROM {self.source(home)} GROUP BY 1) AS places")
+        place = F.Given("" if moving else f"{table}{quote_column(self.m.by_key[key])}", f"(SELECT place FROM {places} WHERE m IS NOT DISTINCT FROM {own})", "integer", home if self.many else "")
         test = F.Bin("<=", place, size)
         n = self.sql(size)
         self.v.must_hold.append((f"SELECT count(*) = least({n}, (SELECT count(place) FROM {places})) FROM {places} WHERE place <= {n}",
@@ -650,11 +708,13 @@ class SheetConverter:
         self.v.must_hold.append((f"SELECT count(*) = 0 FROM {places} WHERE place <= {n} AND m IS NULL",
                                  f"The top filter on [{col.caption}] would keep the empty value."))
         self.where.append(self.sql(test))
-        self.filter_homes.append(("", True))
-        if param:
+        self.filter_homes.append((home, True))
+        if moving:
+            self.gates.append(TopSet(node, table + raw, size))
+        elif param:
             self.gates.append(test)
         else:
-            field_ = Field(self.m.names.table(self.ds), self.m.by_key[key], False, f"Place of {col.caption}", "integer", i.column)
+            field_ = Field(self.m.names.table(self.ds, home), self.m.by_key[key], False, f"Place of {col.caption}", "integer", i.column)
             self.v.filters.append(VisualFilter(field_, "range", low="1", high=count))
 
     def whole(self, node):
@@ -708,6 +768,11 @@ class SheetConverter:
         if on_axis:
             (r_mea if any(i.special == "measure_values" for i in ws.rows) else c_mea).extend(values)
         marks = set(ws.marks)
+        # Tableau authors draw an empty axis, such as MIN(1), to hold text or shapes in place.
+        empty = [i for i in r_mea + c_mea if self.placeholder(i)]
+        if empty:
+            r_mea, c_mea = ([i for i in x if i not in empty] for x in (r_mea, c_mea))
+            v.looks.append("An axis with one fixed value only holds the layout in Tableau, so it is left out.")
 
         if any(i.special == "generated" for i in shelf):
             self.map(shelf, enc, marks)
@@ -736,6 +801,18 @@ class SheetConverter:
     def axis(self, i: Instance) -> bool:
         """True for a measure drawn as an axis, not one written as a label."""
         return not i.special and self.is_measure(i) and i.type == "quantitative"
+
+    def placeholder(self, i: Instance) -> bool:
+        """An axis that is the same number everywhere."""
+        if i.ds != self.ds or i.table_calc or i.special:
+            return False
+        node = F.Ref(i.column)
+        try:
+            if self.m.fields.uses_param(i.ds, i.column) or i.derivation not in ("User", "Min", "Max", "Avg", "Attribute"):
+                return False
+            return self.m.fields.free(i.ds, node)
+        except F.FormulaError:
+            return False
 
     def add(self, role: str, *instances) -> None:
         have = self.v.roles.setdefault(role, [])
@@ -877,6 +954,11 @@ class SheetConverter:
         v = self.v
         color = [i for i in enc.get("color", []) if not self.is_measure(i)]
         series = color[:1]
+        headings = [i for i in dims + other if self.is_measure(i)]
+        if headings:  # a number written as a heading, such as a rank
+            dims, other = ([i for i in x if i not in headings] for x in (dims, other))
+            self.add("Tooltips", *headings)
+            v.looks.append("A number written beside the axis is in the tooltip instead.")
         if len(color) < len(enc.get("color", [])):
             v.looks.append("Colours that follow a number are not carried over.")
         placed = {(i.column, i.derivation) for i in dims + other + series}
@@ -894,6 +976,10 @@ class SheetConverter:
                     self.m.fields.type(i.ds, F.Ref(i.column)) in ("date", "datetime") for i in category)
         mark = next(iter(marks - {"Automatic"}), "Automatic") if len(marks) == 1 else "Automatic"
         distinct = list(dict.fromkeys(measures))
+        if "GanttBar" in marks and "Bar" in marks and len(distinct) == 1 and not enc.get("size"):
+            marks.discard("GanttBar")  # a thin line drawn at the end of each bar
+            v.looks.append("The line at the end of each bar is not drawn.")
+            mark = "Bar" if marks == {"Bar"} else mark
         if len(distinct) > 1 and not any(i.special == "measure_values" for i in self.ws.rows + self.ws.cols):
             v.check("Tableau draws these measures on separate axes. They share one axis here.")
         if len(marks) > 1 and marks <= {"Automatic", "Line", "Circle", "Shape"} and len(distinct) == 1:
@@ -945,7 +1031,7 @@ class SheetConverter:
         if labels and self.v.type != "scatterChart":
             self.v.looks.append("The number written on the chart is in the tooltip instead.")
         self.add("Tooltips", *labels, *[i for i in enc.get("tooltip", []) if self.is_measure(i)])
-        if not self.v.roles["Tooltips"]:
+        if not self.v.roles.get("Tooltips"):
             self.v.roles.pop("Tooltips")
 
     # ---- title ---------------------------------------------------------------------
@@ -996,7 +1082,7 @@ class SheetConverter:
         fields = self.v.fields()
         dims = frozenset().union(*(f.homes for f in fields if not f.measure))
         by = dims | {h for h, no_blanks in self.filter_homes if not no_blanks}
-        measured = frozenset().union(*(f.homes for f in fields if f.measure))
+        measured = frozenset().union(*(f.homes for f in fields + [x.field for x in self.v.filters if x.kind == "total"] if f.measure))
         ks = self.m.links.get(self.ds, [])
         try:
             bad = [(m, b) for m in measured for b in by if not links.keeps_rows(ks, m, b)]
@@ -1017,14 +1103,18 @@ class SheetConverter:
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
         needed = frozenset().union(*(f.homes for _, f in dims)) | {h for h, _ in self.filter_homes}
         where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
-        table = "{{table:{}}}".format
+        if not self.many and self.joins:
+            raise Unsupported("there is no expected-value rule for level-of-detail totals in a blend")
+
+        def table(home):
+            return f"{{table:{home}}}"
         cols = ", ".join(f"{f.sql} AS c{n}" for n, f in dims)
         parts = {}
         for n, f in enumerate(fields):
             if f.measure:
                 if len(f.homes) != 1:
                     raise Unsupported("one number reads several related tables, and there is no expected-value rule for that yet")
-                parts.setdefault(next(iter(f.homes)), []).append((n, f))
+                parts.setdefault((next(iter(f.homes)), n if f.once else None), []).append((n, f))
         if not parts:
             start = min(needed)
             return (f"SELECT DISTINCT {cols} FROM "
@@ -1037,13 +1127,22 @@ class SheetConverter:
             if n is None:
                 raise Unsupported("there is no expected-value rule for the way this blend shows its linking field")
             return n
-        for home, measures in parts.items():
-            q = quote(home)
+        for (home, single), measures in parts.items():
+            q = quote(home or "t")
             first = f"(SELECT row_number() over () AS __row, * FROM {table(home)}) AS {q}"
+            if not self.many:
+                first, needed = f"(SELECT row_number() over () AS __row, * FROM {{table:}}) AS {q}", ()
             inner = (f"SELECT DISTINCT {q}.*{', ' + cols if cols else ''} FROM "
                      f"{links.joined(ks, table, home, sorted(needed), first, 'LEFT')}{where}")
             keys = "".join(f"{q}.c{n} AS c{n}, " for n, _ in dims)
             group = f" GROUP BY {', '.join(f'{q}.c{n}' for n, _ in dims)}" if dims else ""
+            if single is not None:
+                marks, value, total = measures[0][1].once
+                keyed = "".join(f", {k} AS k{x}" for x, k in enumerate(marks))
+                each = f"SELECT DISTINCT {keys}{value} AS v{keyed} FROM ({inner}) AS {q}"
+                by = f" GROUP BY {', '.join(f'o.c{n}' for n, _ in dims)}" if dims else ""
+                queries.append((f"(SELECT {''.join(f'o.c{n}, ' for n, _ in dims)}{total} AS c{single} FROM ({each}) AS o{by})", [single]))
+                continue
             queries.append((f"(SELECT {keys}{', '.join(f'{f.sql} AS c{n}' for n, f in measures)} FROM ({inner}) AS {q}{self.blend_joins(lambda k: f'{q}.c{dim(k)}')}{group})",
                             [n for n, _ in measures]))
         out, have = f"{queries[0][0]} AS p0", dict.fromkeys(queries[0][1], "p0")
@@ -1062,17 +1161,14 @@ class SheetConverter:
     def expected(self) -> None:
         v = self.v
         fields = v.fields()
+        keeps = [f.field for f in v.filters if f.kind == "total"]
+        if keeps and any(f.calc for f in fields):
+            v.manual("It filters on a total and shows a table calculation. Tableau filters first, and that has no rule yet.")
         if v.status == "manual" or not fields:
             v.sql_problem = v.sql_problem or "the sheet is not fully converted"
             return
-        if any(f.sql is None for f in fields) or None in self.where:
+        if any(f.sql is None and not f.once for f in fields + keeps) or None in self.where:
             v.sql_problem = v.sql_problem or "part of it has no expected-value rule"
-            return
-        if self.many:
-            try:
-                v.sql = self.related_sql(fields)
-            except Unsupported as e:
-                v.sql_problem = str(e)
             return
         if self.joins and any(f.calc for f in fields):
             v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
@@ -1081,11 +1177,23 @@ class SheetConverter:
             v.sql = self.calc_sql(fields)
             self.unique_ranks(v.sql)
             return
-        select = ", ".join(f"{f.sql} AS c{n}" for n, f in enumerate(fields))
-        groups = [str(n + 1) for n, f in enumerate(fields) if not f.measure]
-        where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
-        group = f" GROUP BY {', '.join(groups)} ORDER BY {', '.join(groups)}" if groups else ""
-        v.sql = f"SELECT {select} FROM {{table:}}{self.blend_joins()}{where}{group}"
+        every = fields + keeps
+        if self.many or any(f.once for f in every):
+            try:
+                sql = self.related_sql(every)
+            except Unsupported as e:
+                v.sql_problem = str(e)
+                return
+        else:
+            select = ", ".join(f"{f.sql} AS c{n}" for n, f in enumerate(every))
+            groups = [str(n + 1) for n, f in enumerate(every) if not f.measure]
+            where = f" WHERE {' AND '.join(self.where)}" if self.where else ""
+            group = f" GROUP BY {', '.join(groups)} ORDER BY {', '.join(groups)}" if groups else ""
+            sql = f"SELECT {select} FROM {{table:}}{self.blend_joins()}{where}{group}"
+        if keeps:
+            columns = ", ".join(f"c{n}" for n in range(len(fields)))
+            sql = f"SELECT {columns} FROM ({sql}) AS s WHERE {' AND '.join(f'c{n} = 1' for n in range(len(fields), len(every)))}"
+        v.sql = sql
 
     def calc_sql(self, fields) -> str:
         """Expected numbers for table calculations, worked out after the sheet's own totals."""
@@ -1094,7 +1202,7 @@ class SheetConverter:
         def totals(dims, measures):
             cols = [f"{f.sql} AS c{n}" for n, f in dims + measures]
             by = f" GROUP BY {', '.join(str(k + 1) for k in range(len(dims)))}" if dims else ""
-            return f"(SELECT {', '.join(cols)} FROM {{table:}}{where}{by})"
+            return f"(SELECT {', '.join(cols)} FROM {self.source(self.calc_home)}{where}{by})"
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
         source = totals(dims, [(n, f) for n, f in enumerate(fields) if f.measure]) + " AS b"
         out = []
@@ -1138,13 +1246,15 @@ class SheetConverter:
         args = [f.ref for f in v.fields() if not f.measure]
         args += [self.m.param_filter(p, value) for p, value in self.params.items()]
         for f in v.filters:
-            if f.kind == "true":
+            if f.kind in ("true", "total"):
                 continue  # added below as a column: rows where it is blank drop out
-            t = ToDax(self.m.fields, self.m.names, self.ds)
+            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
             node = condition(F.Ref("x"), f, f.field.kind)
             args.append(f"FILTER(ALL({f.field.ref}), {self.column_test(t, node, f)})")
         args += [f'"{x.label.strip() or "Text"} {n}", {x.ref}' for n, x in enumerate(v.fields()) if x.measure]
-        args += [f'"(row shown)", {f.field.ref}' for f in v.filters if f.kind == "true"]
+        shown = [f.field.ref for f in v.filters if f.kind in ("true", "total")]
+        if shown:
+            args.append('"(row shown)", ' + (shown[0] if len(shown) == 1 else f"IF({' && '.join(f'{x} >= 1' for x in shown)}, 1)"))
         return "EVALUATE\nSUMMARIZECOLUMNS(\n    " + ",\n    ".join(args) + "\n)\n"
 
     def column_test(self, t: ToDax, node, f: VisualFilter) -> str:

@@ -89,7 +89,7 @@ def one_link(ds, r: Relation, file, sql: ToSql, fields: Fields, n: int) -> Link:
         for node in nodes:
             if fields.node_uses_param(ds.id, node):
                 raise Unsupported("it reads a parameter")
-            if fields.home(ds.id, node) != home:
+            if not isinstance(node, F.Lit) and fields.home(ds.id, node) != home:
                 raise Unsupported("its key belongs to another table")
         sides.append((home, nodes))
     for a, b in zip(sides[0][1], sides[1][1]):
@@ -119,6 +119,10 @@ def one_link(ds, r: Relation, file, sql: ToSql, fields: Fields, n: int) -> Link:
     (left, _), (right, _) = sides
     a, b = keys
     if not plain or fields.type(ds.id, sides[0][1][0]) == "string":
+        if not file.runs(f"SELECT 1 FROM {source(left)}, {source(right)} WHERE {a} = {b} LIMIT 0"):
+            # The two tables compare text by different rules. Compare letter by letter instead.
+            # The check below refuses keys for which that would make a difference.
+            a, b = f'({a} COLLATE "binary")', f'({b} COLLATE "binary")'
         both = f"SELECT {a} AS k FROM {source(left)} UNION ALL SELECT {b} FROM {source(right)}"
         exact, loose = file.query(f"SELECT count(distinct k), count(distinct lower(rtrim(k))) FROM ({both}) AS u")[0]
         if exact != loose:

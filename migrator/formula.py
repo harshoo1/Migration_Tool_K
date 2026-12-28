@@ -222,6 +222,8 @@ class _Parser:
             return Ref(name)
         if kind == "word":
             self.i += 1
+            if not (self.kind == "op" and self.value == "("):
+                return Ref(value)  # Tableau accepts a one-word field name without brackets
             self.need("(")
             args = []
             if not self.take(")"):

@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from tableauhyperapi import Connection, HyperProcess, Inserter, Persistence, TableDefinition, Telemetry, TypeTag
+from tableauhyperapi import Connection, HyperException, HyperProcess, Inserter, Persistence, TableDefinition, Telemetry, TypeTag
 
 KINDS = {
     TypeTag.BOOL: "boolean", TypeTag.SMALL_INT: "integer", TypeTag.INT: "integer",
@@ -82,6 +82,14 @@ class HyperFile:
 
     def query(self, sql: str) -> list[list]:
         return [[plain(v) for v in r] for r in self.conn.execute_list_query(sql)]
+
+    def runs(self, sql: str) -> bool:
+        """True if Hyper accepts a query."""
+        try:
+            self.query(sql)
+            return True
+        except HyperException:
+            return False
 
     def borrow(self, other: HyperFile, sql: str) -> str:
         """Copy the answer of a query on another file into a temporary table here."""

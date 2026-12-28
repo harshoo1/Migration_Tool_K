@@ -4,6 +4,7 @@ import csv
 import json
 import shutil
 import stat
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -16,7 +17,23 @@ from migrator import check, package
 from migrator.package import InputProblem
 from migrator.pipeline import run
 
-SAMPLE = next((Path(__file__).parent.parent / "sample_dashboards").rglob("*.twbx"), None)
+
+
+def sample() -> Path | None:
+    """The Urban Audit sample. Zipped again if the folder holds it unpacked."""
+    folder = Path(__file__).parent.parent / "sample_dashboards"
+    packed = next(folder.rglob("Urban Audit*.twbx"), None)
+    loose = next(folder.rglob("Urban Audit*.twb"), None)
+    if packed or not loose:
+        return packed
+    made = Path(tempfile.mkdtemp()) / f"{loose.stem}.twbx"
+    with zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(loose.parent.rglob("*")):
+            z.write(f, f.relative_to(loose.parent))
+    return made
+
+
+SAMPLE = sample()
 needs_sample = pytest.mark.skipif(SAMPLE is None, reason="the sample workbook is not here")
 
 

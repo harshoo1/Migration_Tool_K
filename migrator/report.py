@@ -65,7 +65,7 @@ def filter_definition(f: VisualFilter) -> tuple[str, dict]:
 
     def cmp(kind, right):
         return {"Comparison": {"ComparisonKind": kind, "Left": col, "Right": right}}
-    if f.kind == "true":
+    if f.kind in ("true", "total"):
         kind, cond = "Advanced", cmp(GE, {"Literal": {"Value": "1L"}})
     elif f.kind == "range":
         parts = []

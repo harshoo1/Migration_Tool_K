@@ -77,7 +77,7 @@ def check_dax(dax: str, columns: set[str], measures: set[str], tables: set[str])
         elif kind == "word":
             if i and toks[i - 1][1].upper() == "VAR":
                 variables.add(value.lower())
-            elif after == "(":
+            elif after == "(" and value.upper() not in ("RETURN", "NOT", "IN"):
                 if value.upper() not in FUNCTIONS:
                     problems.append(f"{value} is not a known DAX function")
             elif value.upper() not in KEYWORDS and value.lower() not in variables:

@@ -17,7 +17,7 @@ ROWS = [(2020, "2020-01-05", "a", 10), (2021, "2020-02-05", "a", 20), (2022, "20
 COLUMNS = [("Year", "integer"), ("Date", "date"), ("Item", "string"), ("Sales", "integer")]
 YEAR, ITEM, MONTH, SUM = "none:Year:ok", "none:Item:nk", "tmn:Date:ok", "sum:Sales:qk"
 FORMULAS = {"typed avg": "WINDOW_AVG(SUM([Sales]), -1, 0)", "typed rank": "RANK_DENSE(SUM([Sales]))",
-            "typed run": "RUNNING_SUM(SUM([Sales]))", "odd": "SUM([Sales]) - WINDOW_AVG(SUM([Sales]), FIRST(), LAST())"}
+            "typed run": "RUNNING_SUM(SUM([Sales]))", "per item": "AVG({FIXED [Item] : SUM([Sales])})", "odd": "SUM([Sales]) - WINDOW_AVG(SUM([Sales]), FIRST(), LAST())"}
 
 
 def top(count, field="SUM([Sales])", end="top", direction="DESC"):
@@ -78,6 +78,7 @@ SHEETS = {
     "difference": sheet("difference", [ITEM], [YEAR], calc("Difference", inside=BACK, diff_options="Relative"), FOUR),
     "growth": sheet("growth", [], [YEAR], calc("PctDiff", inside=BACK, diff_options="Relative")),
     "months": sheet("months", [], [MONTH], moving(-1, 0), only("a", "b")),
+    "per item": sheet("per item", [], [YEAR], "", column="per item"),
     # Refused, because the result would be a guess:
     "tie at the end": sheet("tie at the end", [ITEM], filters=top(3)),
     "bottom": sheet("bottom", [ITEM], filters=top(2, end="bottom")),
@@ -90,7 +91,7 @@ SHEETS = {
     "from first": sheet("from first", [ITEM], [YEAR], calc("Difference", inside=BACK, diff_options="Fixed"), FOUR),
     "odd": sheet("odd", [ITEM], calc=TYPED.format("Columns"), column="odd"),
 }
-REFUSED = list(SHEETS)[14:]
+REFUSED = list(SHEETS)[15:]
 
 
 def book(folder: Path) -> Path:
@@ -153,6 +154,11 @@ def test_moving_calculations(done):
     assert numbers(done, "centred sum") == {("2020",): 130, ("2021",): 195, ("2022",): 100}
     assert numbers(done, "typed run")[("a", "2022")] == 60
     assert numbers(done, "months") == {("2020-01",): 40, ("2020-02",): 32.5, ("2020-03",): 35}
+
+
+def test_level_of_detail_results_count_once(done):
+    # The totals of all years by item, averaged over the items sold in each year. Item e has no 2021.
+    assert numbers(done, "per item") == {("2020",): 39, ("2021",): 47.5, ("2022",): 39}
 
 
 def test_differences(done):

@@ -66,6 +66,9 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 - **Moving calculations and differences** need the same rows in both tools. Tableau can fill missing cells and dates, so the data is tested first: a sheet with a gap is refused.
 - **Rank** counts the values before each one. A rank that must break ties is refused if there are ties.
 - **Top N.** Tableau picks the N values before it applies the sheet's other filters, so each value's place is worked out over the whole table, in a column. A tie for the last place is refused, because Tableau does not say which value it keeps.
+- **Level of detail (FIXED).** Tableau takes each result once, however many rows it covers: SUM of `{FIXED : MAX(x)}` is that maximum, not the maximum times the rows. So totals run over the distinct keys, not over the rows. A total of a formula that mixes a FIXED result with row values is refused, because it is not certain how often Tableau counts it.
+- **One value for the whole sheet.** A formula that reads only parameters or constants belongs to no table. It is worked out on the largest table. As text it becomes a measure, and as a filter it shows or hides the whole sheet. An axis such as MIN(1), drawn only to hold text in place, is left out.
+- **Filters on totals** become a measure that is 1 where the total passes, used as a filter on the visual. With a table calculation on the same sheet they are refused, because Tableau filters first.
 
 ## When Claude Code is used
 
@@ -101,7 +104,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 
 ## Checking the numbers on a real DAX engine
 
-`.github/workflows/check-numbers.yml` runs on GitHub's Windows machine at every push that changes the code, the tests or the sample. It converts the sample, four small test workbooks and five public tutorial workbooks (fetched for the check, not kept here), loads each model into Microsoft Analysis Services, runs every query in `checks/` and compares each value with the expected one (`verify.py`). The result is saved on the `numbers-check` branch.
+`.github/workflows/check-numbers.yml` runs on GitHub's Windows machine at every push that changes the code, the tests or the sample. It converts the sample, five small test workbooks and five public tutorial workbooks (fetched for the check, not kept here), loads each model into Microsoft Analysis Services, runs every query in `checks/` and compares each value with the expected one (`verify.py`). The result is saved on the `numbers-check` branch.
 
 - Expected numbers come from the workbook's data through Tableau's data engine (Hyper), not from a Tableau screen.
 - A sheet that reads a list parameter is also tried with 10 other values of that list.
@@ -118,7 +121,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Live database connections
 - Maps with several layers, territories made by grouping places, maps split by a field that is not a place
 - Gantt and density charts, stories, most dashboard actions
-- Filters on totals and relative dates, bottom N, top N by percent or together with a context filter
+- Filters on table calculations and relative dates, bottom N, top N by percent or together with a context filter
 - Reference lines worked out from data
 
 ## Where this stands in the plan

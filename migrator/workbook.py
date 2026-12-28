@@ -296,6 +296,8 @@ class _Reader:
             low, high = f.findtext("min"), f.findtext("max")
             if low is None and high is None:
                 included = f.get("included-values", "")
+                if included == "non-null":
+                    return Filter(inst, "notin", [None])
                 return Filter(inst, "all") if included in ("all", "") else Filter(
                     inst, "unsupported", detail=f"included values: {included}")
             return Filter(inst, "range", low=low, high=high)

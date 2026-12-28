@@ -68,10 +68,16 @@ AGG = {"SUM": "SUM", "AVG": "AVERAGE", "MIN": "MIN", "MAX": "MAX", "MEDIAN": "ME
        "STDEV": "STDEV.S", "STDEVP": "STDEV.P", "VAR": "VAR.S", "VARP": "VAR.P", "COUNT": "COUNTA"}
 
 
+# Totals that change when a value is repeated.
+ONCE = {"SUM", "AVG", "COUNT", "MEDIAN", "PERCENTILE", "STDEV", "STDEVP", "VAR", "VARP"}
+
+
 class ToDax:
     """One translation. Collects notes and the parameters it used."""
 
-    def __init__(self, fields: Fields, names, ds: str):
+    def __init__(self, fields: Fields, names, ds: str, inline: bool = False):
+        """inline: the result goes into a measure, where filters of the sheet are active."""
+        self.inline = inline
         self.f, self.names, self.ds = fields, names, ds
         self.notes: list[str] = []
         self.params: dict[str, str] = {}
@@ -226,16 +232,23 @@ class ToDax:
             raise Unsupported("a level-of-detail expression is used without an outer aggregation")
         if n.kind not in ("FIXED", "TABLE"):
             raise Unsupported(f"{n.kind} level-of-detail expressions depend on the sheet they are on")
-        if self.f.node_uses_param(self.ds, n):
+        if self.f.node_uses_param(self.ds, n) and not self.inline:
             raise Unsupported("a level-of-detail expression that reads a parameter")
+        if any(self.f.node_uses_param(self.ds, d) for d in n.dims):
+            raise Unsupported("a level-of-detail expression grouped by a formula that reads a parameter")
         table = quote_table(self.names.table(self.ds, self.f.home(self.ds, n)))
         inner = self.agg(n.expr)
+        everywhere = self.inline and len(self.f.wb.datasources[self.ds].table_ids) > 1
         if not n.dims:
-            return f"CALCULATE({inner}, ALL({table}))"
-        if not all(isinstance(d, F.Ref) for d in n.dims):
-            raise Unsupported("a level-of-detail expression with a formula as its dimension")
+            return f"CALCULATE({inner}, ALL({'' if everywhere else table}))"
         self.note("FIXED level of detail: check it if the sheet uses context filters.")
-        dims = ", ".join(self.row(d) for d in n.dims)
+        columns = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in n.dims]
+        if everywhere:  # filters on related tables must not reach it either
+            self.n += 1
+            lets = " ".join(f"VAR _d{self.n}_{i} = {c}" for i, c in enumerate(columns))
+            keep = ", ".join(f"TREATAS({{_d{self.n}_{i}}}, {c})" for i, c in enumerate(columns))
+            return f"({lets} RETURN CALCULATE({inner}, ALL(), {keep}))"
+        dims = ", ".join(columns)
         return f"CALCULATE({inner}, ALLEXCEPT({table}, {dims}))"
 
     # ---- truth --------------------------------------------------------------
@@ -417,6 +430,15 @@ class ToDax:
                 raise Unsupported(f"{name} of a whole table")
             return f"COUNTROWS({table})"
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.f.uses_param(self.ds, arg.name)
+        rows = table
+        if name in ONCE and self.f.holds_lod(self.ds, arg):
+            # Tableau takes each result of a level-of-detail expression once, not once per row.
+            lod = self.f.lod(self.ds, arg)
+            if lod is None:
+                raise Unsupported(f"{name} of a formula that mixes a level-of-detail expression with other values")
+            keys = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in lod.dims]
+            rows = f"SUMMARIZE({table}, {', '.join(keys)})" if keys else f"FILTER({{1}}, NOT ISEMPTY({table}))"
+            arg, column = lod, False
         inner = self.row(arg)
         if name == "ATTR":
             lo = f"MIN({inner})" if column else f"MINX({table}, {inner})"
@@ -432,7 +454,7 @@ class ToDax:
             k = self.literal(n.args[1]) if isinstance(n.args[1], F.Lit) else None
             if k is None:
                 raise Unsupported("PERCENTILE with a changing percentage")
-            return f"PERCENTILEX.INC({table}, {inner}, {k})"
+            return f"PERCENTILEX.INC({rows}, {inner}, {k})"
         if name not in AGG:
             raise Unsupported(f"there is no rule for {name}")
         if self.type(arg) == "boolean" and name in ("MIN", "MAX"):
@@ -442,6 +464,6 @@ class ToDax:
             out = f"{fn}({inner})"
         else:
             iterator = {"STDEV.S": "STDEVX.S", "STDEV.P": "STDEVX.P", "VAR.S": "VARX.S", "VAR.P": "VARX.P"}.get(fn, fn + "X")
-            out = f"{iterator}({table}, {inner})"
+            out = f"{iterator}({rows}, {inner})"
         # 0 when rows exist but all are null; blank when there are no rows at all.
         return f"IF(COUNTROWS({table}) > 0, {out} + 0)" if name == "COUNT" else out

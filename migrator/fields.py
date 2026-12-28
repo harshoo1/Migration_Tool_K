@@ -25,6 +25,7 @@ class Fields:
 
     def __init__(self, wb: Workbook):
         self.wb = wb
+        self.base: dict[str, str] = {}  # data source -> its largest related table, home of formulas that read none
         self.tree = lru_cache(None)(self._tree)
         self.uses_param = lru_cache(None)(self._uses_param)
         self.is_agg = lru_cache(None)(self._is_agg)
@@ -65,7 +66,8 @@ class Fields:
     def node_tables(self, ds: str, node) -> frozenset[str]:
         """Ids of the related tables a formula reads."""
         out = [self.tables_of(ds, r.name) for r in self._refs(ds, node) if not self.is_param(r)]
-        return frozenset().union(*out)
+        given = {n.home for n in F.walk(node) if isinstance(n, F.Given) and n.home}
+        return frozenset(given).union(*out)
 
     def home(self, ds: str, node) -> str:
         """The one table whose rows a formula is worked out on."""
@@ -75,8 +77,37 @@ class Fields:
         used = self.node_tables(ds, node)
         if len(used) == 1 and "" not in used:
             return next(iter(used))
+        if not used and ds in self.base:
+            return self.base[ds]
         raise F.FormulaError("one row of the formula reads fields from several related tables" if used
                              else "it is not clear which related table the formula belongs to")
+
+    def free(self, ds: str, node) -> bool:
+        """True if a formula has one value for the whole sheet: it reads parameters at most."""
+        for n in F.walk(node):
+            if isinstance(n, F.Lod) or isinstance(n, F.Given) or (isinstance(n, F.Call) and (F.is_table_calc(n) or n.name == "RANDOM")):
+                return False
+            if isinstance(n, F.Ref) and not self.is_param(n):
+                t = self.tree(ds, n.name) if n.ds in (None, ds) else None
+                if t is None or not self.free(ds, t):
+                    return False
+        return True
+
+    def lod(self, ds: str, node):
+        """The level-of-detail expression a formula consists of, or None if it is something else."""
+        while isinstance(node, F.Ref) and not self.is_param(node) and node.ds in (None, ds):
+            node = self.tree(ds, node.name)
+        return node if isinstance(node, F.Lod) else None
+
+    def holds_lod(self, ds: str, node) -> bool:
+        for n in F.walk(node):
+            if isinstance(n, F.Lod):
+                return True
+            if isinstance(n, F.Ref) and not self.is_param(n) and n.ds in (None, ds):
+                t = self.tree(ds, n.name)
+                if t is not None and self.holds_lod(ds, t):
+                    return True
+        return False
 
     def is_param(self, ref: F.Ref) -> bool:
         return ref.ds == "Parameters"
