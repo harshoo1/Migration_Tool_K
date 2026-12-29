@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    'D'[Year],
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "a") || EXACT('D'[Item], "b") || EXACT('D'[Item], "c") || EXACT('D'[Item], "d"))),
+    "Sales 2", [Sum of Sales],
+    "Difference Sales 3", [Difference Sales (2)]
+)

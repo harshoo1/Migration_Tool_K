@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    'D'[Year],
+    "Sales 2", [Sum of Sales],
+    "Running percent of total Sales 3", [Running percent of total Sales (4)]
+)

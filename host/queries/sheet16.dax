@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "avg cust 1", [avg cust (2)]
+)

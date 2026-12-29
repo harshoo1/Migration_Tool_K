@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    FILTER(ALL('people'[Place of Boss by latest]), ((NOT ISBLANK('people'[Place of Boss by latest]) && 'people'[Place of Boss by latest] >= 1) && (NOT ISBLANK('people'[Place of Boss by latest]) && 'people'[Place of Boss by latest] <= 1))),
+    "Sales 1", [Sum of Sales]
+)

@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[not bob],
+    "Sales 1", [Sum of Sales (2)]
+)

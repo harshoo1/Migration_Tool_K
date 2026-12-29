@@ -1,0 +1,9 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    'D'[Year],
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "a") || EXACT('D'[Item], "b") || EXACT('D'[Item], "c"))),
+    FILTER(ALL('D'[Year]), (('D'[Year] == 2021))),
+    "Sales 2", [Sum of Sales (this sheet's filter) (4)],
+    "(row shown)", [Row shown (this sheet's filter) (3)]
+)

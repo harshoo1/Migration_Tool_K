@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "place 0", [place],
+    "Sales 2", [Sum of Sales (2)]
+)
