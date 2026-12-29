@@ -206,6 +206,8 @@ class ToDax:
         if n.op == "+" and "string" in (a, b):
             parts = self.chain(n)
             return self.guarded(parts, " & ".join("{%d}" % i for i in range(len(parts))).join("()"), agg)
+        if n.op == "-" and {a, b} <= {"date", "datetime"}:
+            return self.guarded([n.left, n.right], "CONVERT({0} - {1}, DOUBLE)", agg)
         if n.op == "*":
             return self.guarded([n.left, n.right], "({0} * {1})", agg)
         if n.op == "/":
@@ -243,7 +245,6 @@ class ToDax:
         everywhere = self.inline and len(self.f.wb.datasources[self.ds].table_ids) > 1
         if not n.dims:
             return f"CALCULATE({inner}, ALL({'' if everywhere else table}))"
-        self.note("FIXED level of detail: check it if the sheet uses context filters.")
         columns = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in n.dims]
         if everywhere:  # filters on related tables must not reach it either
             self.n += 1

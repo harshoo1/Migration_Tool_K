@@ -75,6 +75,9 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 - **Gantt bars without a size** are thin lines at a value, mostly a target drawn on a bar. The target becomes a bar of its own next to the first, so both numbers stay visible. Alone, the lines become dots.
 - **Two axes that Tableau synchronizes** have the same scale, so the single axis in Power BI is the same picture. Axes that are not synchronized are marked "Check", because one of the numbers can look too small.
 - **An order set by hand** (`manual-sort`) decides which value comes before which in a calculation along that field. The sheet is refused if a value is missing from the list or the order is turned round. The visual itself does not show this order yet, and the report says so.
+- **An order by a total** (`computed-sort`, `shelf-sort-v2`) is followed the same way, for one field alone on the sheet. The sheet is refused if two totals are equal or one is empty, because the order of a tie is not known. If the total changes with a parameter, only the saved value and a few others are tested, so the sheet is marked "Check".
+- **Context filters and FIXED formulas.** Tableau applies a context filter before a FIXED formula, and our DAX works the formula out over all rows. The expected numbers are therefore worked out both ways (`after_context`), and the sheet is refused when they differ or cannot be tested. A FIXED formula inside the context filter itself reads all rows in both tools.
+- **Days added to a time** can be parts of a day. The difference of two dates is a number of days.
 - **Hidden values** (Tableau's Hide, a filter with `kind='hide'`) still count in table calculations ([help page](https://help.tableau.com/current/pro/desktop/en-us/filtering.htm)), so they are taken away after the calculation. Any other `kind` of filter is refused.
 - **DATEPARSE** knows `yyyy`, `MM` and `dd` in any order, and a month name alone (`MMMM`, `MMM`), which lands in the year 1900. Dates that do not exist, such as month 13, become empty. The expected numbers use `tableau.dateparse`, Tableau's own function inside Hyper.
 - **Rows behind a parameter.** A filter by a parameter works inside the measures, so the rows it removes still exist in the model. Table calculations that count rows therefore use the measure "Rows that pass the parameter". Refused if the calculation restarts, or goes from row to row along dates.
@@ -139,6 +142,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Maps with several layers, territories made by grouping places, maps split by a field that is not a place
 - Gantt bars with a length (such as time lines and waterfalls), density charts, stories, most dashboard actions
 - Filters on relative dates, filters on a row number along text (such as `INDEX() <= 10` over names) or on a calculation with its own sort order, bottom N, top N by percent or together with a context filter
+- A FIXED formula whose result changes with a context filter of the sheet
 - Reference lines worked out from data
 
 The state of each phase is in [STATUS.md](STATUS.md), the open work in [TASKS.md](TASKS.md).

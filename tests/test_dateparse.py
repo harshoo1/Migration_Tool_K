@@ -15,6 +15,9 @@ FORMULAS = {
     "month before": ("string", "DATENAME('month', DATEADD('month', -1, DATEPARSE('MMMM', [Name])))"),
     "year": ("integer", "YEAR(DATEPARSE('MMMM', [Name]))"),
     "day": ("datetime", "DATEPARSE('yyyy-MM-dd', [Day])"),
+    "six days before": ("datetime", "DATEPARSE('yyyy-MM-dd', [Day]) - 6"),
+    "half a day later": ("datetime", "DATEPARSE('yyyy-MM-dd', [Day]) + 0.5"),
+    "days since": ("real", "DATEPARSE('yyyy-MM-dd', [Day]) - DATEPARSE('yyyy-MM-dd', '2020-01-01')"),
     "with time": ("datetime", "DATEPARSE('yyyy-MM-dd HH:mm', [Day])"),
     "day and month name": ("datetime", "DATEPARSE('dd MMMM yyyy', [Day])"),
 }
@@ -60,6 +63,9 @@ def done(tmp_path_factory):
     ("month before", {"December": 1, "August": 2, "April": 4, "": 24}),
     ("year", {"1900": 7, "": 24}),
     ("day", {"2020-01-31": 1, "2020-12-01": 8, "": 22}),  # there is no month 13 and no 30 February
+    ("six days before", {"2020-01-25": 1, "2020-11-25": 8, "": 22}),
+    ("half a day later", {"2020-01-31": 1, "2020-12-01": 8, "": 22}),
+    ("days since", {"30.0": 1, "335.0": 8, "": 22}),
 ])
 def test_dates_from_text(done, name, expected):
     assert done[1][name]["status"] != "manual", done[1][name]

@@ -188,6 +188,9 @@ class _Reader:
             for c in ds.columns.values():
                 c.table = ""
             return
+        for c in ds.columns.values():  # records of an extract can leave out the table, but their parent is named after it
+            if not c.table and c.parent in ds.related:
+                c.table = c.parent
         for r in d.findall("object-graph/relationships/relationship"):
             a, b, e = r.find("first-end-point"), r.find("second-end-point"), r.find("expression")
             tests = [] if e is None else e.findall("expression") if e.get("op") == "AND" else [e]
@@ -421,6 +424,13 @@ class _Reader:
         if any("sort" in str(e.tag) and e.tag != "natural-sort" for e in t.find("view").iter()):
             sheet.sorted = True
             sorts = [e for e in t.find("view").iter() if "sort" in str(e.tag) and e.get("column")]
+            totals = [(e.get("column") or e.get("dimension-to-sort"), e.get("direction"), e.get("using") or e.get("measure-to-sort-by"))
+                      for e in t.find("view").iter("computed-sort", "shelf-sort-v2")]
+            for column, direction, using in totals:
+                what, by = self.field(column or "", known), self.field(using or "", known)
+                others = [x for x in sorts if x.get("column") == column and x.tag != "computed-sort"]
+                if what and by and direction in ("ASC", "DESC") and [x[0] for x in totals].count(column) == 1 and not others:
+                    sheet.total_orders.append((what, direction, by))
             for e in sorts:
                 values = [unquote(b.text) for b in e.findall("dictionary/bucket")]
                 alone = [x.get("column") for x in sorts].count(e.get("column")) == 1

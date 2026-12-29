@@ -7,7 +7,8 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 188 of 246 sheets convert. The rest are listed as not converted, with the reason.
+- On 12 real dashboards from Tableau Public, 176 of 246 sheets convert. The rest are listed as not converted, with the reason. It was 188 until sheets with wrong numbers were found and withdrawn (see Pilot).
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After three fixes it is 88 (56%).
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -19,7 +20,8 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
 | 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and nested table calculations, INCLUDE, EXCLUDE |
 | 6. Visuals | Common charts, tables, simple maps, target lines, filters, layout | Several axes or chart types on a sheet, Gantt bars with a length, reference lines, actions, stories |
-| 7. Pilot, 8. Power BI to Tableau | Nothing | Everything |
+| 7. Pilot | First run on five unseen dashboards | New unseen dashboards for the final figure, user guide |
+| 8. Power BI to Tableau | Nothing | Everything |
 
 ## Numbers check
 
@@ -54,9 +56,9 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Urban Audit city factsheets (shared sample) | 16 of 16 |
 | Tianguis CDMX | 2 of 2 |
 | Superstore Sales and Orders, The Bar Chart Way | 15 of 22 |
-| Northwind Sales Dashboard | 24 of 34 |
+| Northwind Sales Dashboard | 11 of 34 |
 | Representatives Animated | 4 of 5 |
-| Merchandise Sales Dashboard | 24 of 35 |
+| Merchandise Sales Dashboard | 25 of 35 |
 | Sales Summary | 2 of 5 |
 | Superstore Performance, Executive Summary | 26 of 29 |
 | CRM Sales Dashboard | 10 of 12 |
@@ -65,6 +67,22 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Netflix Catalog Explorer | 0 of 1 |
 
 `tools/try_all.py` repeats this list for the workbooks on your computer and ranks what stops the rest.
+
+## Pilot
+
+Five dashboards added on 2026-12-29 and run once with the unchanged tool of commit `f370a85`. They are building material from now on.
+
+| Dashboard | First run | Now |
+|---|---|---|
+| E-Commerce (Software) Sales Dashboard | 26 of 48 | 32 of 48 |
+| Game Log Dashboard | 16 of 26 | 17 of 26 |
+| Global Software Retail Analytics | 0 of 56 | 33 of 56 |
+| Jump Plots, no table calculations | 0 of 5 | 0 of 5 |
+| Online Retail Dashboard | 6 of 21 | 6 of 21 |
+
+A few of these sheets were worked out a second time from the raw data with separate code, and agreed. The rest are not compared.
+
+The pilot also showed a mistake: a FIXED formula next to a context filter gave wrong numbers without a warning. 16 sheets of Northwind (13) and Game Log (3) are refused because of it, and all of them had counted as converted (task 26). So three of the 48 sheets of the first run were wrong or uncertain.
 
 ## Known risks
 

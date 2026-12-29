@@ -76,6 +76,12 @@ class ToSql:
                 return f"(cast({a} as double precision) / nullif({b}, 0))"
             if n.op == "^":
                 return f"power({a}, {b})"
+            x, y = self.f.type(self.ds, n.left), self.f.type(self.ds, n.right)
+            if n.op == "-" and "datetime" in (x, y) and {x, y} <= {"date", "datetime"}:
+                return f"(extract(epoch from (cast({a} as timestamp) - cast({b} as timestamp))) / 86400.0)"
+            if n.op in ("+", "-") and "datetime" in (x, y) and {x, y} & {"integer", "real"}:
+                when, days = (a, b) if x == "datetime" else (b, a)
+                return f"({when} {n.op} cast(({days}) * 86400 as integer) * INTERVAL '1' second)"
             return f"({a} {'<>' if n.op == '!=' else n.op} {b})"
         if isinstance(n, F.In):
             return f"({s(n.arg)} IN ({', '.join(s(v) for v in n.values)}))"
@@ -87,7 +93,7 @@ class ToSql:
             return self.call(n)
         if isinstance(n, F.Lod) and n.kind in ("FIXED", "TABLE"):
             home = self.f.home(self.ds, n) if self.many else ""
-            source = f"{{table:{home}}} AS {quote(home)}" if self.many else "{table:}"
+            source = f"{{fixed:{home}}} AS {quote(home)}" if self.many else "{fixed:} AS __all"
             if not n.dims:
                 return f"(SELECT {s(n.expr)} FROM {source})"
             keys = [s(d) for d in n.dims]

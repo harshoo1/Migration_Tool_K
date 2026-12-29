@@ -5,11 +5,12 @@ Expected values are worked out by hand from the few rows below.
 
 import csv
 import json
+import re
 from pathlib import Path
 
 import pytest
 
-from migrator import files, links
+from migrator import files, links, workbook
 from migrator.pipeline import run
 
 ORDERS = "Order,Region,Sales\nA,North,10\nB,South,20\nC,,5\n"
@@ -125,6 +126,18 @@ def test_relationship_is_written_and_data_totals_match(done):
     k, = model["relationships"]
     assert (k["fromTable"], k["toTable"], k["crossFilteringBehavior"]) == ("lines", "orders", "bothDirections")
     assert (r["tables"], r["tables_match"], r["file_problems"]) == (2, 2, 0)
+
+
+def test_columns_without_a_table_id_belong_to_their_parent(tmp_path):
+    # Some workbooks name the table only in parent-name, once the data is an extract.
+    twb = book(tmp_path)
+    text = re.sub(r"<parent-name>\[(\w+)\.csv\]</parent-name>(.*?)<_\.fcp\.X\.true\.\.\.object-id>.*?</_\.fcp\.X\.true\.\.\.object-id>",
+                  r"<parent-name>[\1_1]</parent-name>\2", twb.read_text())
+    assert "...object-id>[" not in text
+    twb.write_text(text)
+    ds, = workbook.read(twb, tmp_path, "book").datasources.values()
+    assert {n: ds.columns[n].table for n in ("Sales", "Order", "Order (lines)", "Qty")} == {
+        "Sales": "orders_1", "Order": "orders_1", "Order (lines)": "lines_1", "Qty": "lines_1"}
 
 
 def test_empty_keys_never_match(tmp_path):

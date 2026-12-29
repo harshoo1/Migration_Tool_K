@@ -97,6 +97,7 @@ class Visual:
     must_hold: list = field(default_factory=list)  # (SQL that must be true in the data, what is wrong otherwise)
     sql: str | None = None
     sql_problem: str | None = None
+    context_sql: str | None = None  # the same numbers with FIXED formulas worked out after the context filters
 
     def manual(self, message: str) -> None:
         self.status = "manual"
@@ -137,6 +138,7 @@ class SheetConverter:
             v.manual(f"Its numbers would be wrong: {source.problem}.")
         self.many = len(source.table_ids) > 1
         self.filter_homes = []
+        self.context = []  # the context filters: (their table, their SQL)
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home = [], ""
@@ -155,6 +157,7 @@ class SheetConverter:
         if self.joins and self.gates:
             v.manual("It blends data sources and is filtered by a parameter.")
         self.expected()
+        self.after_context()
         return v
 
     # ---- fields --------------------------------------------------------------
@@ -483,7 +486,7 @@ class SheetConverter:
             dax, name, fmt = self.rank_dax(c, b, along), f"Rank of {base.label}", None
         else:
             d = along[0]
-            self.one_order(along)
+            self.one_order(along, rest)
             now, at = self.place_of(d)
             if c.kind == "CumTotal":
                 if not adds:
@@ -612,7 +615,7 @@ class SheetConverter:
             # Whether cells are missing would have to be known for every value of the parameter.
             raise Unsupported("a table calculation that counts rows, on a sheet filtered by a parameter")
         if ordered:
-            self.one_order(along)
+            self.one_order(along, rest)
             self.no_gaps(f, along[0], rest, nulls=False)
         elif kind == "SIZE" or filled:
             self.no_missing_cells(along, rest)
@@ -652,28 +655,51 @@ class SheetConverter:
             return None
         return next((v for i, v in self.ws.orders if i and i.ds == self.ds and i.column == d.column and i.derivation == "None"), None)
 
+    def by_total(self, d: Field) -> tuple[Field, str] | None:
+        """The total a field is sorted by, and a minus sign if the largest comes first."""
+        for i, direction, by in self.ws.total_orders:
+            if i.ds == self.ds and i.column == d.column and i.derivation == "None" and by.ds == self.ds and self.is_measure(by) and not by.table_calc:
+                total = self.field(by)
+                if total is not None and not total.calc:
+                    return total, "-" if direction == "DESC" else ""
+        return None
+
     def hand_orders(self, along: list[Field]) -> tuple:
-        return tuple(tuple(self.by_hand(f) or ()) for f in along)
+        return tuple((tuple(self.by_hand(f) or ()), *((t[0].ref, t[1]) if (t := self.by_total(f)) else ())) for f in along)
 
     def place_of(self, d: Field) -> tuple[str, str]:
         """DAX for where the current cell, and any row of the field, stands in the order."""
-        order = self.by_hand(d)
+        order, total = self.by_hand(d), self.by_total(d)
+        if total:
+            return (total[1] + total[0].ref,) * 2
         if order is None:
             return f"MAX({d.ref})", d.ref
         arms = ", ".join(f"{text(v)}, {n + 1}" for n, v in enumerate(order))
         return f"MAXX(VALUES({d.ref}), SWITCH({d.ref}, {arms}))", f"SWITCH({d.ref}, {arms})"
 
-    def place_sql(self, d: Field, column: str) -> str:
-        order = self.by_hand(d)
+    def place_sql(self, d: Field, column: str, total: str = "") -> str:
+        """total: the column that holds the total the field is sorted by."""
+        order, by = self.by_hand(d), self.by_total(d)
+        if by:
+            return by[1] + total
         if order is None:
             return column
         arms = " ".join("WHEN '" + v.replace("'", "''") + f"' THEN {n + 1}" for n, v in enumerate(order))
         return f"(CASE {column} {arms} END)"
 
-    def one_order(self, along: list[Field]) -> None:
+    def one_order(self, along: list[Field], rest: list[Field]) -> None:
         """A calculation that goes from row to row needs one field with an order both tools share."""
         d, col = along[0], self.m.fields.column(self.ds, along[0].column)
-        order = self.by_hand(d)
+        order, total = self.by_hand(d), self.by_total(d)
+        if total and len(along) == 1 and not rest:
+            self.one_home([total[0], d])
+            self.v.must_hold.append((f"SELECT count(v) = count(*) AND count(distinct v) = count(*) FROM {self.cells(total[0], [d])}",
+                                     "A calculation follows an order by a total, and two totals are equal or one is empty."))
+            if self.gates or self.m.fields.uses_param(self.ds, total[0].column):
+                self.v.check("Its order follows a total that changes with a parameter. If two totals are equal, the order can differ from Tableau.")
+            return
+        if total:
+            raise Unsupported("a running or moving calculation on several fields, sorted by a total")
         if order and len(along) == 1 and not col.aliases:
             if len({v.lower().rstrip() for v in order}) != len(order):
                 raise Unsupported("an order set by hand whose values differ only by upper or lower case")
@@ -831,6 +857,10 @@ class SheetConverter:
         if self.is_measure(i):
             return self.total_filter(f, node, col)
         self.where.append(self.sql(node))
+        if f.context:
+            # A FIXED formula inside the context filter itself is worked out before it, over all rows.
+            self.where[-1] = self.where[-1] and self.where[-1].replace("{fixed:", "{table:")
+            self.context.append((self.m.fields.home(self.ds, F.Ref(i.column)) if self.many else "", self.where[-1]))
         no_blanks = f.kind == "range" or (f.kind == "in" and None not in f.values)
         self.filter_homes.append((self.m.fields.home(self.ds, F.Ref(i.column)), no_blanks))
         if self.m.fields.uses_param(i.ds, i.column):
@@ -924,7 +954,8 @@ class SheetConverter:
         node = F.parse(expression)
         if (self.m.fields.uses_param(i.ds, i.column)
                 or self.m.blocked(self.ds, node) or self.m.blocked(self.ds, F.Ref(i.column))
-                or not self.m.fields.node_is_agg(self.ds, node) or any(isinstance(n, F.Lod) for n in self.whole(node))):
+                or not self.m.fields.node_is_agg(self.ds, node)
+                or any(isinstance(n, F.Lod) and (n.kind != "FIXED" or n.dims) for n in self.whole(node))):
             raise Unsupported(f"the order of the top filter on [{col.caption}]")
         if param:
             p = self.m.wb.parameters.get(bare("[" + param.group(2) + "]"))
@@ -1447,6 +1478,31 @@ class SheetConverter:
 
     # ---- expected numbers --------------------------------------------------------------
 
+    def after_context(self) -> None:
+        """Tableau applies context filters before FIXED formulas, and the DAX works those out over all rows.
+
+        So the numbers are worked out both ways, and the sheet is refused when they differ.
+        """
+        v = self.v
+        if not self.context or v.status == "manual":
+            return
+        if v.sql is None:
+            shown = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings] + [f.field for f in self.ws.filters]
+            if any(isinstance(n, F.Lod) for i in shown if i.ds == self.ds and not i.special for n in self.whole(F.Ref(i.column))):
+                v.manual("Tableau applies its context filter before a FIXED formula, and whether that changes the numbers could not be tested.")
+            return
+        homes = set(re.findall(r"\{fixed:([^}]*)\}", v.sql))
+        if not homes:
+            return
+        if any(h != home for h, _ in self.context for home in homes):
+            v.manual("Its context filter and its FIXED formula are on different related tables, and Tableau applies the filter first.")
+            return
+        tests = " AND ".join(test for _, test in self.context)
+        v.context_sql = v.sql
+        for home in homes:
+            name = f" AS {quote(home)}" if self.many else ""
+            v.context_sql = v.context_sql.replace(f"{{fixed:{home}}}", f"(SELECT * FROM {{table:{home}}}{name} WHERE {tests})")
+
     def expected(self) -> None:
         v = self.v
         fields = v.fields()
@@ -1495,6 +1551,7 @@ class SheetConverter:
         def totals(dims, measures):
             cols = [f"{f.sql} AS c{n}" for n, f in dims + measures if not (f.calc and f.calc[0] == "Composed")]
             cols += [f"{b.sql} AS x{n}_{k}" for n, f in measures if f.calc and f.calc[0] == "Composed" for k, b in enumerate(f.calc[4])]
+            cols += [f"{t[0].sql} AS s{n}" for n, f in dims if measures and f.kind == "string" and (t := self.by_total(f)) and t[0].sql]
             by = f" GROUP BY {', '.join(str(k + 1) for k in range(len(dims)))}" if dims else ""
             return f"(SELECT {', '.join(cols)} FROM {self.source(self.calc_home)}{where}{by})"
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
@@ -1508,7 +1565,7 @@ class SheetConverter:
                 if kind == "Composed":
                     value = f.sql.replace("{part}", f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)}" if part else "")
                     order = next((k for k, d in dims if d.ref in along), 0)
-                    value = value.replace("{order}", f"ORDER BY {self.place_sql(fields[order], f'b.c{order}')}")
+                    value = value.replace("{order}", f"ORDER BY {self.place_sql(fields[order], f'b.c{order}', f'b.s{order}')}")
                     for k in range(len(f.calc[4])):
                         value = value.replace(f"{{b{k}}}", f"b.x{n}_{k}")
                 elif kind == "PctTotal":
@@ -1518,7 +1575,7 @@ class SheetConverter:
                 else:
                     restart = f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)} " if part else ""
                     order = next(k for k, d in dims if d.ref in along)
-                    over = f"{restart}ORDER BY {self.place_sql(fields[order], f'b.c{order}')} NULLS FIRST"
+                    over = f"{restart}ORDER BY {self.place_sql(fields[order], f'b.c{order}', f'b.s{order}')} NULLS FIRST"
                     if kind == "CumTotal":
                         value = f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({over} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END"
                     elif kind == "WindowTotal":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import re
 import shutil
 import uuid
@@ -242,7 +243,7 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
             return False
         try:
             def fill(sql, file):
-                return re.sub(r"\{table:([^}]*)\}", lambda m: str(file.tables[m.group(1)]), sql)
+                return re.sub(r"\{(?:table|fixed):([^}]*)\}", lambda m: str(file.tables[m.group(1)]), sql)
             for test, wrong in v.must_hold:
                 if source.query(fill(test, source)) != [[True]]:
                     v.manual(wrong)
@@ -251,10 +252,17 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
             if v.status == "manual" or not v.sql:
                 v.sql_problem = v.sql_problem or "there is no expected-value rule for it"
                 return False
-            sql = fill(v.sql, source)
-            for n, (other, q) in enumerate(v.blends):
-                sql = sql.replace(f"{{blend:{n}}}", source.borrow(files[other], fill(q, files[other])))
-            rows = source.query(sql)
+
+            def numbers(sql):
+                sql = fill(sql, source)
+                for n, (other, q) in enumerate(v.blends):
+                    sql = sql.replace(f"{{blend:{n}}}", source.borrow(files[other], fill(q, files[other])))
+                return source.query(sql)
+            rows = numbers(v.sql)
+            if v.context_sql and not same_rows(rows, numbers(v.context_sql)):
+                visuals[v.sheet].manual("Tableau applies its context filter before a FIXED formula. That gives other numbers here, and has no rule yet.")
+                v.sql_problem = "the sheet is not fully converted"
+                return False
         except Exception as e:  # the engine rejected the query: report it, keep going
             v.sql_problem = str(e).split("\n")[0][:200]
             if v.must_hold:
@@ -286,6 +294,13 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
     dump(folder / "_index.json", index)
     emit(message=f"Expected numbers saved for {len(done)} of {len(visuals)} sheets")
     return done
+
+
+def same_rows(a, b) -> bool:
+    """Equal, apart from the last digits of a sum that was added up in another order."""
+    def same(x, y):
+        return math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-9) if isinstance(x, float) and isinstance(y, float) else x == y
+    return len(a) == len(b) and all(same(x, y) for r, s in zip(a, b) for x, y in zip(r, s))
 
 
 def write_csv(path: Path, header, rows) -> None:

@@ -29,6 +29,7 @@ Newest last. Add a line when something is decided, or when a mistake taught some
 ## Lessons
 
 - **FIXED results count once.** Tableau takes each result of a FIXED formula once, not once per row ([help page](https://help.tableau.com/current/pro/desktop/en-us/calculations_calculatedfields_lod_overview.htm)). An early rule summed it over the rows and showed 2,670,828 instead of 262. The SQL twin had the same mistake, so the check could not see it. Derive the SQL from Tableau's meaning, and look at whether the size of a number makes sense.
+- **A note in the report is not a check.** Until 2026-12-29 a FIXED formula next to a context filter was converted with a note to check it. The pilot led us to test it: 10 sheets of two dashboards had wrong numbers, and 6 more could not be tested. The numbers check could not see it, because the SQL made the same mistake as the DAX. If a difference can be tested in the data, test it; if not, refuse.
 - **Hyper has some of Tableau's own functions** in the schema `tableau`, such as `tableau.dateparse` and `tableau.regexp_replace`. Use them for expected numbers instead of an imitation. That showed our DATEPARSE turning month 13 into January of the next year.
 - **Tutorials contradict each other** on such details. Only Tableau's help and real files count.
 - **"Converted" has been wrong before.** Sheets with nothing on them were once reported as converted. Read the generated output, not only the counts.
