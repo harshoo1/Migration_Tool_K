@@ -7,8 +7,8 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 193 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 93 (60%).
+- On 12 real dashboards from Tableau Public, 194 of 246 sheets convert. The rest are listed as not converted, with the reason.
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 100 (64%).
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -46,7 +46,7 @@ Commit `b43d221`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: categories that a parameter switches | 11 | 0 | 0 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
-Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen.
+Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 20 figures were also compared with Tableau's own screen, and agree.
 
 ## Real dashboards
 
@@ -57,7 +57,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Urban Audit city factsheets (shared sample) | 16 of 16 |
 | Tianguis CDMX | 2 of 2 |
 | Superstore Sales and Orders, The Bar Chart Way | 15 of 22 |
-| Northwind Sales Dashboard | 23 of 34 |
+| Northwind Sales Dashboard | 24 of 34 |
 | Representatives Animated | 4 of 5 |
 | Merchandise Sales Dashboard | 25 of 35 |
 | Sales Summary | 2 of 5 |
@@ -75,9 +75,9 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 
 | Dashboard | First run | Now |
 |---|---|---|
-| E-Commerce (Software) Sales Dashboard | 26 of 48 | 32 of 48 |
+| E-Commerce (Software) Sales Dashboard | 26 of 48 | 36 of 48 |
 | Game Log Dashboard | 16 of 26 | 19 of 26 |
-| Global Software Retail Analytics | 0 of 56 | 33 of 56 |
+| Global Software Retail Analytics | 0 of 56 | 36 of 56 |
 | Jump Plots, no table calculations | 0 of 5 | 0 of 5 |
 | Online Retail Dashboard | 6 of 21 | 9 of 21 |
 

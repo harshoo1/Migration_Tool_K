@@ -93,6 +93,11 @@ class Fields:
                     return False
         return True
 
+    def is_zero(self, ds: str, node) -> bool:
+        while isinstance(node, F.Ref) and not self.is_param(node):
+            node = self.tree(ds, node.name)
+        return isinstance(node, F.Lit) and node.type in ("integer", "real") and node.value == 0
+
     def lod(self, ds: str, node):
         """The level-of-detail expression a formula consists of, or None if it is something else."""
         while isinstance(node, F.Ref) and not self.is_param(node) and node.ds in (None, ds):
@@ -144,27 +149,39 @@ class Fields:
                     return True
         return False
 
-    def counted_by_row(self, ds: str, node) -> bool:
-        """True if a formula gives a value of the row itself, so it is certain that every row counts.
+    def counted_once(self, ds: str, node):
+        """How often a total counts a formula that holds FIXED results, or no field at all.
 
-        Level-of-detail results may take part, as in IF [Date] = {MAX([Date])} THEN [Sales] END.
+        None: once for each row, as any other formula. This is so when a field of the row itself takes part.
+        (keys, formula): once for each value of the keys, because the formula holds nothing but FIXED results.
+        A constant in a source of several related tables belongs to none of them, and counts once.
+        Both were read off published Tableau dashboards, see docs/DECISIONS.md.
         """
-        if isinstance(node, F.Ref):
-            if self.is_param(node) or node.ds not in (None, ds):
-                return False
-            t = self.tree(ds, node.name)
-            return t is None or self.counted_by_row(ds, t)
-        if isinstance(node, F.If):
-            results = [v for _, v in node.branches] + ([node.other] if node.other is not None else [])
-            real = [v for v in results if not isinstance(v, F.Lit)]
-            return bool(real) and all(self.counted_by_row(ds, v) for v in real)
-        if isinstance(node, F.Bin) and node.op in "+-*/":
-            return self.counted_by_row(ds, node.left) or self.counted_by_row(ds, node.right)
-        if isinstance(node, F.Un) and node.op == "-":
-            return self.counted_by_row(ds, node.arg)
-        if isinstance(node, F.Call) and node.name in ("ZN", "ABS", "ROUND", "INT", "FLOAT"):
-            return self.counted_by_row(ds, node.args[0])
-        return False
+        if not self.holds_lod(ds, node):
+            return ((), node) if len(self.wb.datasources[ds].table_ids) > 1 and self.free(ds, node) else None
+        lods, own = [], []
+
+        def open_up(n):
+            """The same formula down to its FIXED parts, without references to other formulas."""
+            if isinstance(n, F.Lod):
+                lods.append(n)
+                return n
+            if isinstance(n, F.Ref) and not self.is_param(n):
+                t = self.tree(ds, n.name) if n.ds in (None, ds) else None
+                if t is None:
+                    own.append(n)
+                return n if t is None else open_up(t)
+            return F.rebuild(n, open_up)
+        whole = open_up(node)
+        keys = {frozenset(n.dims): n.dims for n in lods if n.dims}
+        fixed_on = [{d.name for d in dims if isinstance(d, F.Ref)} for dims in keys] or [set()]
+        if any(n.name not in names for n in own for names in fixed_on):
+            return None
+        if own:
+            raise F.FormulaError("a total of a formula that mixes a FIXED result with the field it is fixed on")
+        if len(keys) > 1:
+            raise F.FormulaError("a total of a formula that mixes FIXED results of different fields")
+        return next(iter(keys.values()), ()), whole
 
     def week_start(self, ds: str, typed=None) -> int:
         """First day of the week: 0 for Sunday, 1 for Monday. typed: the day a formula names itself."""

@@ -506,14 +506,11 @@ class ToDax:
             return f"COUNTROWS({table})"
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.in_place(arg.name)
         rows = table
-        if name in ONCE and self.f.holds_lod(self.ds, arg) and not self.f.counted_by_row(self.ds, arg):
-            # Tableau takes each result of a level-of-detail expression once, not once per row.
-            lod = self.f.lod(self.ds, arg)
-            if lod is None:
-                raise Unsupported(f"{name} of a formula that mixes a level-of-detail expression with other values")
-            keys = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in lod.dims]
+        once = self.f.counted_once(self.ds, arg) if name in ONCE else None
+        if once:  # Tableau takes each result of a level-of-detail expression once, not once per row
+            keys = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in once[0]]
             rows = f"SUMMARIZE({table}, {', '.join(keys)})" if keys else f"FILTER({{1}}, NOT ISEMPTY({table}))"
-            arg, column = lod, False
+            arg, column = once[1], False
         inner = self.row(arg)
         if name == "ATTR":
             lo = f"MIN({inner})" if column else f"MINX({table}, {inner})"

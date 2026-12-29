@@ -35,6 +35,7 @@ FORMULAS = {  # name: (type, formula)
     "busiest": ("integer", f"{{FIXED : MAX(IF YEAR([Date]) = {YEAR} THEN {MONTHLY} END)}}"),
     "all cy": ("integer", "{SUM([cy])}"), "cust cy": ("integer", "{FIXED [Cust] : SUM([cy])}"),
     "days": ("integer", f"IF YEAR([Date]) = {YEAR} THEN DATEDIFF('day', [Date], [Ship]) END"),
+    "half": ("real", "0.5"),
     "share": ("real", "IF [Region] = 'North' THEN {FIXED [Cust] : SUM([Sales])} END"),
     "latest": ("integer", "IF [Date] = {MAX([Date])} THEN [Sales] END"),
     "month before": ("integer", "IF DATETRUNC('month', [Date]) = DATEADD('month', -1, {MAX(DATETRUNC('month', [Date]))}) THEN [Sales] END"),
@@ -97,6 +98,7 @@ SHEETS = {
     "place": sheet("place", ["usr:place:ok", CUST], cols=[SALES]),
     "bare": sheet("bare", ["none:bare:nk"], [SALES]),
     # Refused:
+    "constant": sheet("constant", [], ["sum:half:qk"]), "constant by boss": sheet("constant by boss", [BOSS], ["sum:half:qk"]),
     "mixed detail": sheet("mixed detail", [BOSS], ["sum:share:qk"]),
     "large places": sheet("large places", [CUST], ["usr:place:qk"], filters=ATLEAST_90),
     "place by boss": sheet("place by boss", [BOSS], ["usr:place:qk"]),
@@ -204,8 +206,15 @@ def test_largest_and_smallest_of_true_and_false(done):
     assert rows(done, "big") == [("ann", "1", "0"), ("bob", "0", "0"), ("cat", "1", "0")]
 
 
-def test_a_total_that_mixes_row_values_with_level_of_detail_is_refused(done):
-    assert done[1]["mixed detail"]["status"] == "manual"
+def test_a_total_that_mixes_row_values_with_level_of_detail_counts_rows(done):
+    # The orders of the North are one of ann (120 in all) and two of bob (60 in all).
+    assert rows(done, "mixed detail") == [("Joe", "240"), ("Sue", "\\N")]
+
+
+def test_a_constant_belongs_to_no_related_table(done):
+    # Tableau counts it once, not once for each order. Beside a category that is not known.
+    assert rows(done, "constant") == [("0.5",)]
+    assert done[1]["constant by boss"]["status"] == "manual"
 
 
 def test_a_rank_written_beside_the_axis(done):

@@ -32,10 +32,11 @@ AGG = {"SUM": "sum", "AVG": "avg", "MIN": "min", "MAX": "max", "COUNT": "count",
 
 
 class ToSql:
-    def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None):
+    def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None, onces: list | None = None):
         self.f, self.ds = fields, ds
         self.many = len(fields.wb.datasources[ds].table_ids) > 1
         self.params = params or {}
+        self.onces = onces  # keys of FIXED results inside longer formulas; column "__once0" is 1 on one row for each
 
     def text(self, v: str) -> str:
         return "'" + v.replace("'", "''") + "'"
@@ -108,11 +109,11 @@ class ToSql:
             node = self.f.tree(self.ds, node.name)
         if not (isinstance(node, F.Call) and node.name in ONCE and node.name != "PERCENTILE"):
             return None
-        lod = self.f.lod(self.ds, node.args[0])
-        if lod is None:
+        once = self.f.counted_once(self.ds, node.args[0])
+        if once is None:
             return None  # sql() works it out, or says why not
         total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else f"{AGG[node.name]}(v)"
-        return [self.sql(d) for d in lod.dims], self.sql(lod), total
+        return [self.sql(d) for d in once[0]], self.sql(once[1]), total
 
     def call(self, n: F.Call) -> str:
         s, a = self.sql, n.args
@@ -120,8 +121,14 @@ class ToSql:
             one = self.f.lod(self.ds, a[0])
             if n.name in ("SUM", "AVG", "MEDIAN") and one is not None and not one.dims and one.kind in ("FIXED", "TABLE"):
                 return f"(CASE WHEN count(*) > 0 THEN {s(one)} END)"  # one result, so its total is that result
-            if n.name in ONCE and self.f.holds_lod(self.ds, a[0]) and not self.f.counted_by_row(self.ds, a[0]):
-                raise Unsupported("no expected value for a total of level-of-detail results inside a longer formula")
+            once = self.f.counted_once(self.ds, a[0]) if n.name in ONCE else None
+            if once:
+                if self.onces is None or n.name == "PERCENTILE":
+                    raise Unsupported("no expected value for a total of level-of-detail results inside a longer formula")
+                keys = [s(d) for d in once[0]]
+                if keys not in self.onces:
+                    self.onces.append(keys)
+                a = [F.Given("", f'(CASE WHEN "__once{self.onces.index(keys)}" = 1 THEN {s(once[1])} END)', "real")]
             if isinstance(a[0], F.Ref) and self.f.type(self.ds, a[0]) == "table":
                 return "count(*)"
             if n.name == "COUNTD":

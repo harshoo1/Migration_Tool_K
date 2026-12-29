@@ -156,6 +156,7 @@ class SheetConverter:
         self.late: tuple = ()  # the same as formulas, if FIXED formulas are worked out after them
         self.late_sql = {}
         self.v, self.ws, self.gates, self.where = v, ws, [], []
+        self.onces: list[list[str]] = []  # see ToSql.onces
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home = [], ""
         self.calc_filters: list = []  # filters on table calculations, as the workbook has them
@@ -352,9 +353,9 @@ class SheetConverter:
         except (Unsupported, F.FormulaError):
             return None
 
-    def sql(self, node) -> str | None:
+    def sql(self, node, onces: list | None = None) -> str | None:
         try:
-            return ToSql(self.m.fields, self.ds, self.params).sql(node)
+            return ToSql(self.m.fields, self.ds, self.params, onces).sql(node)
         except (Unsupported, F.FormulaError) as e:
             self.v.sql_problem = str(e)
             return None
@@ -888,7 +889,7 @@ class SheetConverter:
             taken = name.lower() in self.m.names.taken_measures
             self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and key[3] else ""), t.wrap(dax), fmt, table)
         once = self.once(node)
-        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.after(self.sql(node)), homes, once=self.after(once) if once else None)
+        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.after(self.sql(node, self.onces)), homes, once=self.after(once) if once else None)
 
     def cell_text(self, i: Instance) -> Field | None:
         """A category shown as text in a grid cell."""
@@ -1150,6 +1151,8 @@ class SheetConverter:
         values = self.measure_names() if uses_values else []
         if uses_values and not values:
             v.manual("The list of measures shown on this sheet could not be read.")
+        if any(tag == "wedge-size" and i.special == "measure_values" for tag, i in ws.encodings):
+            enc["wedge-size"] = list(values)  # a slice for each number
         on_axis = any(i.special == "measure_values" for i in shelf)
         if on_axis:
             (r_mea if any(i.special == "measure_values" for i in ws.rows) else c_mea).extend(values)
@@ -1175,6 +1178,7 @@ class SheetConverter:
                 v.looks.append("The map is drawn by Azure Maps, which must be allowed in Power BI.")
         else:
             self.chart(r_mea or c_mea, c_dim if r_mea else r_dim, r_dim if r_mea else c_dim, enc, bool(r_mea), marks)
+        self.constants([i for i in shelf + [e for _, e in ws.encodings] + values if not i.special])
         self.tooltips(enc)
         if v.type in ("tableEx", "pivotTable", "azureMap"):
             self.gate_rows()
@@ -1187,6 +1191,19 @@ class SheetConverter:
     def axis(self, i: Instance) -> bool:
         """True for a measure drawn as an axis, not one written as a label."""
         return not i.special and self.is_measure(i) and i.type == "quantitative"
+
+    def constants(self, shown) -> None:
+        """Refuse the sum of a constant beside categories, over related tables: how often it counts there is not known."""
+        if not self.many or all(i.ds == "Parameters" or self.is_measure(i) or self.has_one_value(i) for i in shown):
+            return
+        for i in shown:
+            if i.ds != self.ds or not self.is_measure(i) or self.placeholder(i):
+                continue
+            for n in self.whole(self.tree(i)):
+                if (isinstance(n, F.Call) and n.name in ("SUM", "COUNT") and self.m.fields.free(self.ds, n.args[0])
+                        and not (n.name == "SUM" and self.m.fields.is_zero(self.ds, n.args[0]))):
+                    self.v.manual("It totals a constant beside categories, in a source of several related tables. How often Tableau counts it is not known.")
+                    return
 
     def placeholder(self, i: Instance) -> bool:
         """An axis that is the same number everywhere."""
@@ -1400,8 +1417,21 @@ class SheetConverter:
             v.check("Tableau repeats this chart for each value of a field. Small multiples hold it here.")
         if mark == "Pie":
             v.type = "pieChart"
+            slices = enc.get("wedge-size") or []
             self.add("Category", *(series or category))
-            self.add("Y", *(enc.get("wedge-size") or distinct))
+            self.add("Y", *(slices or distinct))
+            if not slices:
+                v.manual("The numbers behind the slices of this pie could not be read.")
+            elif len(slices) > 1 and (series or category):
+                v.manual("This pie shows several numbers, each split by a field. A Power BI pie can hold only one.")
+            elif not (series or category):
+                v.type = "hundredPercentStackedBarChart"
+                v.looks.append("This pie has a slice for each number. Here it is one bar, divided in the same way.")
+                homes = frozenset().union(*(f.homes for f in map(self.field, slices) if f))
+                if len(homes) > 1:
+                    v.manual("It compares totals of several related tables with no category.")
+                table = self.m.names.table(self.ds, next(iter(homes), ""))
+                v.roles["Category"] = [Field(table, self.m.single_column(table), False, "All", sql="'All'", homes=homes)]
             return
         if mark == "Line" or (mark == "Automatic" and dated):
             v.type = "lineChart"
@@ -1562,6 +1592,12 @@ class SheetConverter:
                 by = f" GROUP BY {', '.join(f'o.c{n}' for n, _ in dims)}" if dims else ""
                 queries.append((f"(SELECT {''.join(f'o.c{n}, ' for n, _ in dims)}{total} AS c{single} FROM ({each}) AS o{by})", [single]))
                 continue
+            firsts = ""
+            for k in sorted({int(k) for _, f in measures for k in re.findall('"__once([0-9]+)"', f.sql)}):  # one row for each FIXED result of a mark
+                part = [f"{q}.c{n}" for n, _ in dims] + [self.after(x) for x in self.onces[k]]
+                firsts += f", row_number() over ({'PARTITION BY ' + ', '.join(part) if part else ''}) AS \"__once{k}\""
+            if firsts:
+                inner = f"SELECT *{firsts} FROM ({inner}) AS {q}"
             queries.append((f"(SELECT {keys}{', '.join(f'{f.sql} AS c{n}' for n, f in measures)} FROM ({inner}) AS {q}{self.blend_joins(lambda k: f'{q}.c{dim(k)}')}{group})",
                             [n for n, _ in measures]))
         out, have = f"{queries[0][0]} AS p0", dict.fromkeys(queries[0][1], "p0")
@@ -1620,6 +1656,9 @@ class SheetConverter:
         if self.joins and any(f.calc for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
             return
+        if any(f.calc for f in calcs) and any('"__once' in (f.sql or "") for f in calcs):
+            v.sql_problem = "there is no expected-value rule for a table calculation beside a total of FIXED results"
+            return
         if any(f.calc for f in calcs):
             v.sql = self.calc_sql(calcs)
             self.unique_ranks(v.sql, calcs)
@@ -1629,7 +1668,7 @@ class SheetConverter:
                 v.sql = f"SELECT {', '.join(f'c{n}' for n in range(len(fields)))} FROM ({v.sql}) AS s WHERE {' AND '.join(tests)}"
             return
         every = fields + keeps
-        if self.many or any(f.once for f in every):
+        if self.many or any(f.once or '"__once' in f.sql for f in every):
             try:
                 sql = self.related_sql(every)
             except Unsupported as e:
