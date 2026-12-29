@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `a505691`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `70167d9`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Commit `a505691`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: INCLUDE and EXCLUDE | 17 | 0 | 6 |
 | Test: reference lines | 16 | 0 | 0 |
 | Test: the order of values on a chart | 10 | 0 | 1 |
+| Test: percent of total on stacked bars | 6 | 0 | 5 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 70 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
