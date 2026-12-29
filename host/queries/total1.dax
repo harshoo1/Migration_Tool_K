@@ -1,0 +1,6 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('people'),
+    "Rate", SUM('people'[Rate])
+)
+

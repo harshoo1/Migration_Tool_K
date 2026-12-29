@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Kind],
+    FILTER(ALL('D'[Date]), ((NOT ISBLANK('D'[Date]) && 'D'[Date] >= DATE(2015, 6, 1)) && (NOT ISBLANK('D'[Date]) && 'D'[Date] <= DATE(2015, 6, 30)))),
+    "Sales 1", [Sum of Sales]
+)

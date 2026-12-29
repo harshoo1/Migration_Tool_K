@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "half 0", [Sum of half]
+)
