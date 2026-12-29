@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    FILTER(ALL('D'[before last]), (('D'[before last] == TRUE()))),
+    "Sales 1", [Sum of Sales],
+    "last year 2", [last year (this sheet's filter) (2)]
+)

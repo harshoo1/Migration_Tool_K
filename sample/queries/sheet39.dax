@@ -1,0 +1,10 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'Table1'[Climate variable (display)],
+    'Table1'[Group],
+    'Table1'[Rank],
+    'Table1'[Climate indicators],
+    TREATAS({"Bielefeld"}, 'City_param'[City_param]),
+    "Value 4", [Sum of Value],
+    "(row shown)", [Row shown (this sheet's filter)]
+)

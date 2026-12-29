@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[Country],
+    TREATAS({"Liepāja"}, 'City_param'[City_param]),
+    "Population 1", [Sum of Population],
+    "(row shown)", [Row shown]
+)

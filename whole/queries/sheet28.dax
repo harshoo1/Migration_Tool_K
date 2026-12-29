@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "share 1", [Sum of share]
+)
