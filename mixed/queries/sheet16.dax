@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    FILTER(ALL('D'[Year]), (('D'[Year] == 2020))),
+    "Sales 0", [Sum of Sales],
+    "share 1", [share (this sheet's filter)]
+)

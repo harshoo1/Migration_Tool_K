@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'by'[by],
+    "Sales 1", [Sum of Sales],
+    "Percent of total Sales 2", [Percent of total Sales],
+    "(row shown)", [Row shown]
+)
