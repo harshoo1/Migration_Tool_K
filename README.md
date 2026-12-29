@@ -17,6 +17,7 @@ Without the window:
 
 ## Read more
 
+- [User guide](docs/USER_GUIDE.md): convert a dashboard, read the report, open it in Power BI
 - [Status](docs/STATUS.md): what works, what is proven, what is not
 - [Tasks](docs/TASKS.md): what to do next
 - [Contributing](CONTRIBUTING.md): set up, take a task, checks

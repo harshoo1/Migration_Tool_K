@@ -21,7 +21,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
 | 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians, and nested table calculations with different settings |
 | 6. Visuals | Common charts, tables, simple maps, target lines, bars with a line, reference lines, the order of values, filters, layout | Other mixes of axes or chart types on a sheet, Gantt bars with a length, reference lines for each pane, actions, stories |
-| 7. Pilot | First run on five unseen dashboards | New unseen dashboards for the final figure, user guide |
+| 7. Pilot | First runs on eight unseen dashboards, [user guide](USER_GUIDE.md) | New unseen dashboards for the final figure |
 | 8. Power BI to Tableau | Nothing | Everything |
 
 ## Numbers check
