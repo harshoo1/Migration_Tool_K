@@ -180,6 +180,7 @@ class Worksheet:
     uneven: set[Instance] = field(default_factory=set)  # fields on the marks of some axes, but not of all
     orders: list[tuple[Instance, list[str]]] = field(default_factory=list)  # values of a field in the order set by hand
     total_orders: list[tuple[Instance, str, Instance]] = field(default_factory=list)  # (field, ASC or DESC, the total it is sorted by)
+    sorts: list[tuple[Instance, str, str]] = field(default_factory=list)  # every sort set on a field: (field, its kind, ASC or DESC)
     same_scale: bool = False  # Tableau keeps its two axes at the same scale
 
 

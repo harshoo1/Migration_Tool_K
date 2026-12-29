@@ -178,6 +178,8 @@ class Report:
         roles = {r: {"projections": [self.projection(f) for f in fs]} for r, fs in v.roles.items() if fs}
         if roles:
             body["query"] = {"queryState": roles}
+            if v.order:
+                body["query"]["sortDefinition"] = {"sort": [{"field": field_expr(f), "direction": way} for f, way in v.order], "isDefaultSort": False}
         objects: dict = {}
         if v.type == "lineChart" and v.markers:
             style = {"showMarker": yes()}

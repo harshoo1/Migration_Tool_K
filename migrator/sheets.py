@@ -122,6 +122,7 @@ class Visual:
     hide_line: bool = False
     hide_category: bool = False
     ref_lines: list[RefLine] = field(default_factory=list)
+    order: list[tuple[Field, str]] = field(default_factory=list)  # what the visual is sorted by, Ascending or Descending
     colors: dict[str, str] = field(default_factory=dict)
     gradient: Field | None = None
     gradient_reversed: bool = False
@@ -200,6 +201,7 @@ class SheetConverter:
         if self.joins and self.gates:
             v.manual("It blends data sources and is filtered by a parameter.")
         self.lines()
+        self.sort()
         self.expected()
         for x in v.ref_lines:  # each line is compared as well, as a number of its own
             if x.total and v.sql:
@@ -825,6 +827,8 @@ class SheetConverter:
     def one_order(self, along: list[Field], rest: list[Field]) -> None:
         """A calculation that goes from row to row needs one field with an order both tools share."""
         d, col = along[0], self.m.fields.column(self.ds, along[0].column)
+        if any(i.column in [f.column for f in along] and kind == "natural-sort" and way == "DESC" for i, kind, way in self.ws.sorts):
+            raise Unsupported("a running or moving calculation along values sorted from last to first")
         order, total = self.by_hand(d), self.by_total(d)
         if total and len(along) == 1 and not rest:
             self.one_home([total[0], d])
@@ -1623,6 +1627,55 @@ class SheetConverter:
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, f"{how.capitalize()} line of {f.name}", f"{dax}({rows}, {f.ref})", self.m.formats.get(f.name), f.table)
         return RefLine(upright, Field(f.table, self.m.by_key[key], True, text, "real"), text, show, how, f, sql)
+
+    def sort(self) -> None:
+        """Sort the visual as Tableau does. Left to itself, Power BI puts the largest bar first."""
+        v = self.v
+        if v.status == "manual" or v.type in ("scatterChart", "azureMap"):
+            return
+        table = v.type in ("tableEx", "pivotTable")
+        dims = v.roles.get("Rows" if v.type == "pivotTable" else "Category", []) if v.type != "tableEx" else [f for f in v.fields() if not f.measure]
+        dims = [d for d in dims if d.column]
+        v.order = [(d, "Ascending") for d in dims]
+        kinds = {i: [k for j, k, _ in self.ws.sorts if j == i] for i, _, _ in self.ws.sorts if i.ds == self.ds}
+        shown = [i for i in kinds if any(f.column == i.column and not f.measure for f in v.fields())]
+        first = [i for i in shown if len(dims) == 1 and i.column == dims[0].column and len(kinds[i]) == 1]
+        for i in first:
+            by = self.sort_field(i, dims[0], kinds[i][0], table)
+            if by:
+                v.order = [by]
+                shown.remove(i)
+        if shown:
+            v.looks.append("The values of a field have an order of their own in Tableau. They are in alphabetical order here.")
+        elif any(self.m.fields.column(self.ds, d.column).sorted for d in dims) and v.order == [(d, "Ascending") for d in dims]:
+            v.looks.append("A field has a default order in Tableau. Its values are in alphabetical order here.")
+
+    def sort_field(self, i: Instance, d: Field, kind: str, table: bool) -> tuple[Field, str] | None:
+        """What to sort by, and the direction. A number that only sorts is added to the tooltip of a chart."""
+        v = self.v
+        if kind == "natural-sort":
+            return d, "Descending" if next(x for j, _, x in self.ws.sorts if j == i) == "DESC" else "Ascending"
+        try:
+            total = self.by_total(d)
+            hand = self.by_hand(d) if i.derivation == "None" else None
+            if total:
+                f, way = total[0], "Descending" if total[1] else "Ascending"
+            elif hand:
+                ref = F.Ref(d.column)
+                node = F.If(tuple((F.Bin("=", ref, F.Lit(x, "string")), F.Lit(n + 1, "integer")) for n, x in enumerate(hand)), F.Lit(len(hand) + 1, "integer"))
+                f, way = None if table else self.gated(F.Call("MIN", (node,)), f"Place of {d.label}", f"Place of {d.label}", "integer"), "Ascending"
+            else:
+                return None
+        except (Unsupported, F.FormulaError):
+            return None
+        there = [x for x in v.fields() if x.measure]
+        if f is None or f.ref in [x.ref for x in there]:
+            return (f, way) if f else None
+        # Another number may add rows to the visual, unless it counts the same rows as the numbers there.
+        if table or not there or any(x.homes != f.homes for x in there) or not (f.sql or f.once) or any(isinstance(g, OnAxis) for g in self.gates):
+            return None
+        v.roles.setdefault("Tooltips", []).append(f)
+        return f, way
 
     def tooltips(self, enc) -> None:
         if self.v.type in ("tableEx", "pivotTable"):

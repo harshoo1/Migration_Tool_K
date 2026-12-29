@@ -429,6 +429,10 @@ class _Reader:
         sheet.colors = {
             by_name.get(k) or re.sub(r"^[a-z]+:(.*):[a-z]+$", r"\1", k): v
             for k, v in sheet.colors.items()}
+        for e in t.find("view").iter():
+            what = self.field(e.get("column") or e.get("dimension-to-sort") or "", known) if "sort" in str(e.tag) else None
+            if what:
+                sheet.sorts.append((what, e.tag, e.get("direction") or ""))
         if any("sort" in str(e.tag) and e.tag != "natural-sort" for e in t.find("view").iter()):
             sheet.sorted = True
             sorts = [e for e in t.find("view").iter() if "sort" in str(e.tag) and e.get("column")]
@@ -444,7 +448,6 @@ class _Reader:
                 alone = [x.get("column") for x in sorts].count(e.get("column")) == 1
                 if e.tag == "manual-sort" and alone and e.get("direction") == "ASC" and values and None not in values:
                     sheet.orders.append((self.field(e.get("column"), known), values))
-            self.issue("check", name, "This sheet has a custom sort order. Check the order in Power BI.")
         return sheet
 
     # ---- dashboards ---------------------------------------------------

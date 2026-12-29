@@ -19,7 +19,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **23. Table calculations with their own sort order.** `<sort using=…>` inside `<table-calc>`: a row number that follows a total. 6 sheets of Northwind, none alone.
 
-**24. Show the order that was set by hand.** Calculations already follow a `manual-sort` (`Worksheet.orders`), but the visual still sorts the text its own way and the report only says to check it. It needs a sort column in the model.
+**24. Orders on screen: what is left.** Charts follow an order by hand or by a total. Tables, matrices, legends and the default order of a field do not. They need a sort column in the model. Careful: Power BI then groups by that column too, so `ALLSELECTED` and `REMOVEFILTERS` on the field alone no longer clear it, and a column cannot be sorted by a column made from itself.
 
 **25. Display names in the list of a parameter.** Sheets and titles show the display name ("Revenue"), but the list the reader picks from still shows the stored value ("1"). It needs a second column in the parameter table. 5 of the 12 dashboards use display names.
 
@@ -55,7 +55,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **30. New dashboards for the final accuracy figure.** The five of the pilot are used to build rules now. The figure for the first release needs 5 to 10 dashboards nobody here has seen, run once with an unchanged tool.
 
-**14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. Look at reference lines too: a measure as the value of a constant line, and whether the line of a horizontal bar chart (`xAxisReferenceLine`) crosses the number axis, come from Microsoft's schema and help, not from a file seen working. This closes the gate of phase 3 and is the most valuable check nobody has done.
+**14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. Look at the order of bars too (`sortDefinition`, sorted by a measure in the tooltip). Look at reference lines too: a measure as the value of a constant line, and whether the line of a horizontal bar chart (`xAxisReferenceLine`) crosses the number axis, come from Microsoft's schema and help, not from a file seen working. This closes the gate of phase 3 and is the most valuable check nobody has done.
 
 **15. Compare with a real Tableau screen.** Started on 2026-12-29: about 70 figures of two published dashboards agree (see DECISIONS). Still to do for the other dashboards, and as a list that can be repeated. Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot. Include a REGEXP_REPLACE with several matches, and LEFT with a negative length (Tableau's result is not documented, and DAX gives an error).
 
