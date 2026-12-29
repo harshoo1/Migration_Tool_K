@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Year],
+    "Sales 1", [Sum of Sales],
+    "Percent difference Sales 2", [Percent difference Sales]
+)
