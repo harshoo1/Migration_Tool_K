@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    TREATAS({"Liepāja"}, 'City_param'[City_param]),
+    "Text 0", [Title of Vulnerability_resume_2]
+)

@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    FILTER(ALL('orders'[Place of Cust by pay]), ((NOT ISBLANK('orders'[Place of Cust by pay]) && 'orders'[Place of Cust by pay] >= 1) && (NOT ISBLANK('orders'[Place of Cust by pay]) && 'orders'[Place of Cust by pay] <= 1))),
+    "pay 1", [pay (2)]
+)

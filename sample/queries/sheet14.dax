@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'WebReferences'[Letter_And_Words (group)],
+    'WebReferences'[Letter_And_Words],
+    'WebReferences'[URL],
+    FILTER(ALL('WebReferences'[fila]), ((NOT ISBLANK('WebReferences'[fila]) && 'WebReferences'[fila] >= 1) && (NOT ISBLANK('WebReferences'[fila]) && 'WebReferences'[fila] <= 3)))
+)
