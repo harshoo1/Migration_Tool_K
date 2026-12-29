@@ -23,7 +23,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **25. Display names in the list of a parameter.** Sheets and titles show the display name ("Revenue"), but the list the reader picks from still shows the stored value ("1"). It needs a second column in the parameter table. 5 of the 12 dashboards use display names.
 
-**21. More typed table calculations.** Running and moving windows inside a formula are done. Left: one table calculation inside another, windows that leave out the current row, and WINDOW_MEDIAN (the data engine has no median over a window, so the expected numbers need another way). The Email Marketing flow chart uses them, but also needs polygons.
+**21. More typed table calculations.** Running and moving windows inside a formula are done. One inside another is done when all levels have the same settings. Left: levels with different settings, windows that leave out the current row, and WINDOW_MEDIAN (the data engine has no median over a window, so the expected numbers need another way). The Email Marketing flow chart uses them, but also needs polygons.
 
 ## Group B: filters (`workbook.py`, `sheets.py`)
 

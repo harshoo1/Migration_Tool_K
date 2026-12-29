@@ -152,18 +152,16 @@ class Fields:
                     return True
         return False
 
-    def typed_parts(self, ds: str, node, inside: bool = False) -> None:
+    def typed_parts(self, ds: str, node) -> None:
         """Raise if one of the table calculations in a formula has no rule."""
         if isinstance(node, F.Call) and F.is_table_calc(node):
-            if inside:
-                raise F.FormulaError("a table calculation inside another one")
             arg = typed_part(node)[1]
-            return self.typed_parts(ds, arg, True) if arg is not None else None
+            return self.typed_parts(ds, arg) if arg is not None else None
         if isinstance(node, F.Ref) and not self.is_param(node) and node.ds in (None, ds):
             t = self.tree(ds, node.name)
-            return self.typed_parts(ds, t, inside) if t is not None else None
+            return self.typed_parts(ds, t) if t is not None else None
         for c in F.children(node):
-            self.typed_parts(ds, c, inside)
+            self.typed_parts(ds, c)
 
     def fills_empty(self, ds: str, n) -> bool:
         """True if a total can have a value where there are no rows, as ZN(SUM([Sales])) does."""

@@ -44,6 +44,7 @@ class Field:
     text_list: bool = False  # several values joined as text, so nothing and empty text look the same
     calc: tuple | None = None  # (kind, fields it runs along, fields it restarts for)
     once: tuple | None = None  # for a total of level-of-detail results: SQL of (keys, value, total)
+    step: tuple = ()  # for a table calculation inside another one: (the totals, SQL of each step, fields it runs along, fields it restarts for)
 
     @property
     def ref(self) -> str:
@@ -688,6 +689,7 @@ class SheetConverter:
         Each total becomes a measure of its own. Each table calculation is then worked out from those,
         in DAX and in SQL, and the formula around them follows the usual rules.
         In the SQL, {b0} stands for the first total, {part} for PARTITION BY and {order} for the row order.
+        A table calculation inside another one is a step: a measure of its own, and {s0} in the SQL.
         """
         fields, col = self.m.fields, self.m.fields.column(i.ds, i.column)
         along, rest = ([self.field(x) for x in xs] for xs in self.runs_along(c))
@@ -709,6 +711,29 @@ class SheetConverter:
             self.one_home([f, *along, *rest])
             return f, f"{{b{bases.index(f)}}}"
 
+        steps: list[Field] = []
+
+        def step_of(arg) -> tuple[Field, str]:
+            node = change(arg)
+            sql, t = self.sql(node), self.dax()
+            if sql is None or any(f.sql is None for f in bases):
+                raise Unsupported("a table calculation inside another one that has no expected-value rule")
+            table = self.m.names.table(self.ds, self.calc_home)
+            dax = t.wrap(f"IF({self.no_rows(table)}, BLANK(), {t.agg(node)})")
+            for n in t.notes:
+                self.v.check(n)
+            key = ("step", self.ds, arg, tuple(f.ref for f in along), tuple(f.ref for f in rest), self.state(node), self.hand_orders(along))
+            if key not in self.m.by_key:
+                self.m.add_measure(self.ds, key, f"Step {len(steps) + 1} of {col.caption}", dax, None, table)
+            f = Field(table, self.m.by_key[key], True, col.caption, fields.type(self.ds, arg), i.column, None, frozenset({self.calc_home}),
+                      step=(tuple(bases), (*(s.step[1][-1] for s in steps), sql), tuple(along), tuple(rest)))
+            if f.kind == "boolean":
+                raise Unsupported("a table calculation of a true or false result")
+            at = next((n for n, s in enumerate(steps) if s.ref == f.ref), len(steps))
+            if at == len(steps):
+                steps.append(f)
+            return f, f"{{s{at}}}"
+
         def change(node):
             if isinstance(node, F.Ref) and not fields.is_param(node):
                 if node.ds in (None, i.ds) and fields.on_sheet(i.ds, node):
@@ -717,7 +742,7 @@ class SheetConverter:
                     raise Unsupported(f"[{col.caption}] reads a row field next to a table calculation")
             elif isinstance(node, F.Call) and F.is_table_calc(node):
                 kind, arg, step = typed_part(node)
-                f, sql = base(arg) if arg is not None else (None, "")
+                f, sql = (None, "") if arg is None else step_of(arg) if fields.on_sheet(i.ds, arg) else base(arg)
                 dax, sql = self.calc_part(node, kind, arg, step, f, sql, along, rest)
                 counts = kind in ("INDEX", "SIZE", "FIRST", "LAST", "RANK", "WINDOW_COUNT")
                 return F.Given(dax, sql, "integer" if counts else "real" if kind == "WINDOW_AVG" else f.kind)
@@ -738,7 +763,7 @@ class SheetConverter:
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, col.caption, dax, col.fmt, table)
         sql = self.sql(node) if all(f.sql for f in bases) else None
-        spec = ("Composed", key[3], key[4], c, bases)
+        spec = ("Composed", key[3], key[4], c, bases, [s.step[1][-1] for s in steps])
         return Field(table, self.m.by_key[key], True, col.caption, fields.type(self.ds, node), i.column, sql,
                      frozenset({self.calc_home}), calc=spec)
 
@@ -771,6 +796,9 @@ class SheetConverter:
             self.no_gaps(f, along[0], rest, nulls=window, dates=not window or any(step))
         elif kind == "SIZE" or filled:
             self.no_missing_cells(along, rest)
+        # ALLSELECTED inside a measure sees only the rows of the loop around it. So the inner calculation is worked out
+        # over the whole list first, and the window is cut from its results.
+        every = f'ADDCOLUMNS({rows}, "@v", {f.ref})' if f and f.step else ""
         if kind == "TOTAL":
             if not (isinstance(arg, F.Call) and arg.name in ("SUM", "COUNT")):
                 raise Unsupported("TOTAL of something other than a sum or count")
@@ -778,7 +806,9 @@ class SheetConverter:
         if kind.startswith("WINDOW_"):
             fn = kind[7:]
             x = {"SUM": "SUMX", "AVG": "AVERAGEX", "MIN": "MINX", "MAX": "MAXX", "COUNT": "COUNTX"}[fn]
-            frame = ""
+            frame, lead, value = "", f"VAR _all = {every} " if every else "", "[@v]" if every else f.ref
+            if every:
+                rows = "_all"
             if step:
                 now, d = self.place_of(along[0])
                 a, z = step
@@ -788,8 +818,10 @@ class SheetConverter:
                 rows = parts[0] if len(parts) == 1 else f"UNION({', '.join(parts)})"
                 start = "UNBOUNDED PRECEDING" if a is None else f"{-a} PRECEDING"
                 frame = f" {{order}} ROWS BETWEEN {start} AND {'UNBOUNDED FOLLOWING' if z is None else f'{z} FOLLOWING'}"
-            dax = f"{x}({rows}, {f.ref})"
-            return (f"(VAR _now = {now} RETURN {dax})" if step else dax,
+            if step:
+                lead = f"VAR _now = {now} " + lead
+            dax = f"{x}({rows}, {value})"
+            return (f"({lead}RETURN {dax})" if lead else dax,
                     f"{fn.lower()}({f'cast({v} as double precision)' if fn == 'AVG' else v}) OVER ({{part}}{frame})")
         if kind == "SIZE":
             return f"COUNTROWS({rows})", "count(*) OVER ({part})"
@@ -801,6 +833,11 @@ class SheetConverter:
                                          "A rank has ties, and Tableau does not say which comes first."))
             return f"({self.rank_dax(TableCalc('Rank', '', rank=f'{style},{direction}'), f.ref, along)})", rank_sql(style, direction, v, "{part} ")
         now, d = self.place_of(along[0])
+        if kind == "LOOKUP" and f.step and step:
+            side, far, near = ("<", "DESC", "ASC") if step < 0 else (">", "ASC", "DESC")
+            dax = (f"(VAR _now = {now} VAR _all = {every} VAR _steps = TOPN({abs(step)}, FILTER(_all, {d} {side} _now), {d}, {far}) "
+                   f"RETURN IF(COUNTROWS(_steps) = {abs(step)}, MAXX(TOPN(1, _steps, {d}, {near}), [@v])))")
+            return dax, f"{'lag' if step < 0 else 'lead'}({v}, {abs(step)}) OVER ({{part}} {{order}})"
         if kind == "LOOKUP":
             if step == 0:
                 return f.ref, v
@@ -898,6 +935,22 @@ class SheetConverter:
 
     def cells(self, base: Field | None, dims: list[Field]) -> str:
         """SQL of the cells of the sheet: its fields as k0, k1 and so on, and the number as v."""
+        if base and base.step:
+            bases, steps, along, rest = base.step
+            every = [*along, *rest]
+            if any(f.sql is None for f in [*every, *bases]) or None in self.where:
+                raise Unsupported("a moving calculation whose rows could not be counted")
+            total = self.by_total(along[0])
+            columns = [*(f"{f.sql} AS k{n}" for n, f in enumerate(every)), *(f"{b.sql} AS x{n}" for n, b in enumerate(bases)),
+                       *([f"{total[0].sql} AS s0"] if total else [])]
+            source = (f"(SELECT {', '.join(columns)} FROM {self.calc_source()}{' WHERE ' + ' AND '.join(self.where) if self.where else ''}"
+                      f" GROUP BY {', '.join(str(n + 1) for n in range(len(every)))}) AS b")
+            part = f"PARTITION BY {', '.join(f'b.k{len(along) + n}' for n in range(len(rest)))}" if rest else ""
+            order = f"ORDER BY {self.place_sql(along[0], 'b.k0', 'b.s0')}"
+            for k, sql in enumerate(steps):
+                source = f"(SELECT b.*, {fill(sql, part, order, 'x', 'y')} AS y{k} FROM {source}) AS b"
+            at = {f.ref: n for n, f in enumerate(every)}
+            return f"(SELECT {', '.join(f'b.k{at[f.ref]} AS k{n}' for n, f in enumerate(dims))}, b.y{len(steps) - 1} AS v FROM {source}) AS c"
         if any(f.sql is None for f in [*dims, *([base] if base else [])]) or None in self.where:
             raise Unsupported("a moving calculation whose rows could not be counted")
         return (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql if base else 'count(*)'} AS v FROM {self.calc_source()}"
@@ -2010,6 +2063,16 @@ class SheetConverter:
             return f"(SELECT {', '.join(cols)} FROM {self.calc_source()}{where}{by})"
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
         source = totals(dims, [(n, f) for n, f in enumerate(fields) if f.measure]) + " AS b"
+        composed = {}
+        for n, f in enumerate(fields):  # before any join: each step is a layer around the totals
+            if f.calc and f.calc[0] == "Composed":
+                part = [k for k, d in dims if d.ref in f.calc[2]]
+                order = next((k for k, d in dims if d.ref in f.calc[1]), 0)
+                words = (f"PARTITION BY {', '.join(f'b.c{k}' for k in part)}" if part else "",
+                         f"ORDER BY {self.place_sql(fields[order], f'b.c{order}', f'b.s{order}')}", f"x{n}_", f"y{n}_")
+                for k, sql in enumerate(f.calc[5]):
+                    source = f"(SELECT b.*, {fill(sql, *words)} AS y{n}_{k} FROM {source}) AS b"
+                composed[n] = fill(f.sql, *words)
         out = []
         for n, f in enumerate(fields):
             value = f"b.c{n}"
@@ -2017,11 +2080,7 @@ class SheetConverter:
                 kind, along, rest, c = f.calc[:4]
                 part = [(k, d) for k, d in dims if d.ref in rest]
                 if kind == "Composed":
-                    value = f.sql.replace("{part}", f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)}" if part else "")
-                    order = next((k for k, d in dims if d.ref in along), 0)
-                    value = value.replace("{order}", f"ORDER BY {self.place_sql(fields[order], f'b.c{order}', f'b.s{order}')}")
-                    for k in range(len(f.calc[4])):
-                        value = value.replace(f"{{b{k}}}", f"b.x{n}_{k}")
+                    value = composed[n]
                 elif kind == "PctTotal":
                     on = " AND ".join(f"b.c{k} IS NOT DISTINCT FROM t{n}.c{k}" for k, _ in part) or "TRUE"
                     source += f" LEFT JOIN {totals(part, [(n, f)])} AS t{n} ON {on}"
@@ -2071,6 +2130,12 @@ class SheetConverter:
         t.ref = lambda n, agg: f.field.ref
         t.type = lambda n: f.field.kind if isinstance(n, F.Ref) else self.m.fields.type(self.ds, n)
         return t.truth(node, False)
+
+
+def fill(sql: str, part: str, order: str, total: str, step: str) -> str:
+    """Put real columns into the SQL of a table calculation. total and step: how their columns are named."""
+    sql = sql.replace("{part}", part).replace("{order}", order)
+    return re.sub(r"\{([bs])(\d+)\}", lambda m: f"b.{total if m.group(1) == 'b' else step}{m.group(2)}", sql)
 
 
 def rank_sql(style: str, direction: str, value: str, restart: str) -> str:

@@ -41,6 +41,16 @@ FORMULAS = {
     "still to come": "WINDOW_SUM(SUM([Sales]), 0, LAST()) - SUM([Sales])",
     "since first": "WINDOW_SUM(SUM([Sales]), FIRST(), 0) + 0",
     "past only": "0 + WINDOW_SUM(SUM([Sales]), -2, -1)",
+    # One table calculation inside another:
+    "run of ranks": "RUNNING_SUM(RANK(SUM([Sales])))",
+    "run of shares": "RUNNING_SUM(SUM([Sales]) / TOTAL(SUM([Sales])))",
+    "highest run": "WINDOW_MAX(RUNNING_SUM(SUM([Sales]))) + 0",
+    "three deep": "RUNNING_SUM(WINDOW_AVG(RUNNING_SUM(SUM([Sales])), -1, 0))",
+    "rank before": "LOOKUP(RANK(SUM([Sales])), -1)",
+    "run before": "LOOKUP([through run], -1) + [through run]", "through run": "RUNNING_SUM(SUM([Sales])) * 2",
+    "in first part": "WINDOW_SUM(IF RUNNING_SUM(SUM([Sales])) / TOTAL(SUM([Sales])) <= 0.8 THEN 1 ELSE 0 END)",
+    "rank of run": "RANK(RUNNING_SUM(SUM([Sales])))",
+    "run of gaps": "RUNNING_SUM(LOOKUP(SUM([Sales]), -1))",
     "enough": "b~[Sales] >= [Parameters].[N] * 15",
     "in unique 2": "b~RANK_UNIQUE(ZN(SUM([Sales]))) <= 2",
 }
@@ -82,10 +92,12 @@ SHEETS = {
     "size behind": behind("size", "size behind"),
     "filled behind": behind("filled", "filled behind"),
     "unique behind": behind("in unique 2", "unique behind"),
+    **{n: items(n) for n in ("nested", "run of ranks", "run of shares", "rank before", "in first part", "rank of run")},
+    **{n: grid(n) for n in ("highest run", "three deep", "run before")},
     "place along text": sheet("place along text", [ITEM], calc=TYPED.format("Columns"), column="place"),
     "running along text": sheet("running along text", [ITEM], calc=TYPED.format("Columns"), column="middle"),
     # Refused, because the result would be a guess:
-    **{n: items(n) for n in ("five unique", "nested", "median", "row field")},
+    **{n: items(n) for n in ("five unique", "median", "row field", "run of gaps")},
     "size with a gap": grid("size", "size with a gap", filters=""),
     "filled with a gap": grid("filled", "filled with a gap", filters=""),
     "size behind, by year": behind("size", "size behind, by year", [YEAR]),
@@ -94,7 +106,7 @@ SHEETS = {
     "around missing months": sheet("around missing months", [], [MONTH], TYPED.format("Rows"), only("c"), "around"),
     "place with a gap": grid("place", "place with a gap", filters=""),
 }
-REFUSED = list(SHEETS)[33:]
+REFUSED = list(SHEETS)[42:]
 
 
 def book(folder: Path) -> Path:
@@ -153,6 +165,19 @@ def test_a_calculation_among_several_numbers(done):
         return {r[0]: [round(float(x), 6) for x in r[1:]] for r in rows}
     assert table("side by side") == {k: [v, round(v / 195, 6)] for k, v in {"a": 60, "b": 50, "c": 40, "d": 40, "e": 5}.items()}
     assert table("side by side, by name") == {"a": [60, 30], "b": [50, 85], "c": [40, 130], "d": [40, 170], "e": [5, 192.5]}
+
+
+def test_one_calculation_inside_another(done):
+    # Totals: a 60, b 50, c 40, d 40, e 5. Ranks: 1, 2, 3, 3, 5. Running: 60, 110, 150, 190, 195.
+    assert values(done, "nested") == dict.fromkeys("abcde", 14)
+    assert values(done, "run of ranks") == {"a": 1, "b": 3, "c": 6, "d": 9, "e": 14}
+    assert values(done, "run of shares") == {k: round(v / 195, 6) for k, v in {"a": 60, "b": 110, "c": 150, "d": 190, "e": 195}.items()}
+    assert values(done, "rank before") == {"a": None, "b": 1, "c": 2, "d": 3, "e": 3}
+    assert values(done, "in first part") == dict.fromkeys("abcde", 3)
+    assert values(done, "rank of run") == {"a": 5, "b": 4, "c": 3, "d": 2, "e": 1}
+    assert by_year(done, "highest run") == {"a": [60] * 3, "b": [50] * 3, "c": [40] * 3, "d": [40] * 3}
+    assert by_year(done, "three deep") == {"a": [10, 30, 75], "b": [30, 62.5, 105], "c": [10, 25, 55], "d": [40, 80, 120]}
+    assert by_year(done, "run before") == {"a": [None, 80, 180], "b": [None, 130, 170], "c": [None, 60, 120], "d": [None, 160, 160]}
 
 
 def test_along_names(done):
