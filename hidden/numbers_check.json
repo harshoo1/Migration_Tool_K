@@ -1,0 +1,107 @@
+{
+ "sheets": [
+  {
+   "sheet": "top 2",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "third to fifth",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "all but the largest",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "through another",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "above",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "names only",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "share of all",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last year",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "best of each year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "from 20",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "above",
+   "case": "How many = 2",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "above",
+   "case": "How many = 4",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "latest 1", [Sum of latest],
+    "month before 2", [Sum of month before],
+    "year before 3", [Sum of year before]
+)

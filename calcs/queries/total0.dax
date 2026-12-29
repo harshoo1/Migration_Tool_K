@@ -1,0 +1,7 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('D'),
+    "Year", SUM('D'[Year]),
+    "Age", SUM('D'[Age]),
+    "Sales", SUM('D'[Sales])
+)
