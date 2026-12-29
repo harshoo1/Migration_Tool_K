@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    TREATAS({"Tunbridge Wells"}, 'City_param'[City_param]),
+    "SUM([Green 0 1])*100 0", [SUM([Green 0 1]])*100 (this sheet's filter)],
+    "Value0 1", [Sum of Value0],
+    "Green 0 1 2", [Sum of Green 0 1],
+    "Perc Green 3", [Sum of Perc Green]
+)

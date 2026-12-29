@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[short],
+    "Sales 1", [Sum of Sales (2)]
+)
