@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Region],
+    "Sales 1", [Sum of Sales],
+    "Qty 2", [Sum of Qty]
+)

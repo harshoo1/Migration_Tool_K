@@ -1,0 +1,5 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('people')
+)
+
