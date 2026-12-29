@@ -10,7 +10,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group A: table calculations (`sheets.py`, `formula.py`, `to_dax.py`)
 
-**20. Table calculations on sheets with a field on Colour or Detail: what is left.** Percent of total on stacked bars is done. Missing: moving calculations and running totals on lines split by colour, and anything split by detail or shape. Many published charts run separately for each coloured line, which is not what bars do, so find a Tableau screen with readable numbers first. 5 sheets in 3 dashboards.
+**20. Table calculations on sheets with a field on Colour or Detail: what is left.** Percent of total on stacked bars is done. Missing: moving calculations and running totals on lines split by colour, and anything split by detail or shape. Many published charts run separately for each coloured line, which is not what bars do, so find a Tableau screen with readable numbers first. Read without an answer on 2026-12-29: Tableau's help on table calculations, quick table calculations, running totals and predictive functions, and the 17 dashboards. One look at a line chart in Tableau with a field on Colour and a running total along Table (Across) would settle it. Calculations along named fields ("Specific Dimensions") are not affected and convert. 5 sheets in 3 dashboards.
 
 **22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 6 sheets in 3 dashboards. Filters by a parameter are no longer the problem on their own. What is left:
 - Several nested fields on Rows, often sorted by a total (`shelf-sort-v2`): the row number follows that order, and a tie has no known order.
