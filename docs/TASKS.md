@@ -1,6 +1,6 @@
 # Tasks
 
-Ordered by how many sheets of the 12 real dashboards they unlock. Take a free one: a pushed branch named `task/<number>-…` means someone is on it. Remove a task when it is done, and add what you find.
+Ordered by how many sheets of the 12 real dashboards they unlock. A feature that many Tableau workbooks use comes before one that a single dashboard here needs: the tool must not be fitted to these dashboards. Take a free one: a pushed branch named `task/<number>-…` means someone is on it. Remove a task when it is done, and add what you find.
 
 "Alone" means sheets stopped by nothing else. Counts are from `tools/try_all.py`, 2026-12-29.
 

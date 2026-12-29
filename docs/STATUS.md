@@ -8,7 +8,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
 - On 12 real dashboards from Tableau Public, 195 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 121 (78%).
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 121 (78%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `2f3ed06`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `a6f1f83`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Commit `2f3ed06`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: table calculations | 7 | 0 | 5 |
 | Test: blends and maps | 8 | 0 | 8 |
 | Test: top N, rank, moving | 15 | 0 | 10 |
-| Test: whole-sheet formulas, totals, FIXED | 21 | 0 | 3 |
+| Test: whole-sheet formulas, totals, FIXED | 30 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
 | Test: table calculations inside formulas | 18 | 0 | 9 |
 | Test: filters on table calculations | 10 | 0 | 4 |
@@ -45,7 +45,7 @@ Commit `2f3ed06`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
 | Test: categories that a parameter switches | 11 | 0 | 0 |
 | Test: totals that mix FIXED results with other values | 17 | 0 | 2 |
-| Test: formulas over several related tables | 16 | 0 | 1 |
+| Test: formulas over several related tables | 22 | 0 | 2 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 70 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
