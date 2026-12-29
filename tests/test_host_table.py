@@ -27,6 +27,7 @@ FORMULAS = {
     "mixed cust": ("integer", "COUNTD([Cust]) * 100 + SUM([Sales])"),
     "big cust": ("integer", "SUM(IF {FIXED [Cust] : SUM([Sales])} > 80 THEN [Sales] END)"),
     "latest": ("integer", "SUM(IF YEAR([Date]) = YEAR({MAX([Date])}) THEN [Sales] END)"),
+    "avg cust": ("real", "AVG({INCLUDE [Cust] : SUM([Sales])})"), "both bosses": ("integer", "SUM({EXCLUDE [Boss] : SUM([Sales])})"),
     "place": ("integer", "RANK(SUM([Sales]))"),
     "on": ("boolean", "TRUE"), "off": ("boolean", "FALSE"), "up": ("integer", "SUM([Sales])"),
 }
@@ -48,6 +49,7 @@ SHEETS = {
     "rates": sheet("rates", [CUST], ["sum:Rate:qk"]),
     "rank of bosses": sheet("rank of bosses", [BOSS], ["usr:place:qk"]),
     "part": sheet("part", [BOSS], ["sum:Sales:qk"]).replace(PLAIN, PLAIN.replace("></", "><table-calc ordering-type='Columns' type='PctTotal'/></")),
+    "avg cust": sheet("avg cust", [BOSS], ["usr:avg cust:qk"]), "both bosses": sheet("both bosses", [BOSS], ["usr:both bosses:qk"]),
     "best boss": sheet("best boss", [BOSS], ["sum:Sales:qk"], filters=top(1, "SUM([Sales])")),
     "most customers": sheet("most customers", [BOSS], ["sum:Sales:qk"], filters=top(1, "[mixed cust]")),
     "best payer": sheet("best payer", [CUST], ["usr:pay:qk"], filters=base.top(1, "[pay]")),
@@ -92,6 +94,7 @@ def test_status(done, name):
     ("left over", {"": 265}),  # 160 - 2 and 110 - 3
     ("rates", {"ann": 5, "bob": 2, "cat": 3}),  # a rate counts once for each boss
     ("part", {"Joe": 0.592593, "Sue": 0.407407}),  # 160 and 110 of 270
+    ("avg cust", {"Joe": 80, "Sue": 55}), ("both bosses", {"Joe": 270, "Sue": 270}),
     ("best boss", {"Joe": 160}), ("most customers", {"Joe": 160}), ("best payer", {"cat": 270}), ("best by pay", {"Sue": 110}),
     ("best by customers", {"Sue": 110}),  # bob does not count: Joe 100, Sue 20 + 90
     ("best latest", {"Sue": 110}),  # 2024: Joe 50, Sue 110

@@ -174,6 +174,17 @@ class Fields:
                     return True
         return False
 
+    def sheet_lods(self, ds: str, node) -> list:
+        """The INCLUDE and EXCLUDE expressions in a formula. Their result depends on the fields of the sheet."""
+        out = []
+        for n in F.walk(node):
+            if isinstance(n, F.Lod) and n.kind in ("INCLUDE", "EXCLUDE"):
+                out.append(n)
+            if isinstance(n, F.Ref) and not self.is_param(n) and n.ds in (None, ds):
+                t = self.tree(ds, n.name)
+                out += self.sheet_lods(ds, t) if t is not None else []
+        return out
+
     def counted_once(self, ds: str, node):
         """How often a total counts a formula that holds FIXED results, or no field at all.
 
@@ -199,7 +210,10 @@ class Fields:
                 return n if t is None else open_up(t)
             return F.rebuild(n, open_up)
         whole = open_up(node)
-        keys = {frozenset(n.dims): n.dims for n in lods if n.dims}
+        if len({n.kind if n.kind in ("INCLUDE", "EXCLUDE") else "FIXED" for n in lods}) > 1:
+            raise F.FormulaError("a total of a formula that mixes FIXED, INCLUDE or EXCLUDE")
+        # An EXCLUDE result is the same on a whole mark, so it counts once there.
+        keys = {frozenset(n.dims): n.dims for n in lods if n.dims and n.kind != "EXCLUDE"}
         fixed_on = [{d.name for d in dims if isinstance(d, F.Ref)} for dims in keys] or [set()]
         if any(n.name not in names for n in own for names in fixed_on):
             return None

@@ -159,6 +159,7 @@ class SheetConverter:
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.unclear: list = []  # (date field, dates after the day of a relative date filter, its name, its place in where)
         self.onces: list[list[str]] = []  # see ToSql.onces
+        self.lods: list[tuple] = []  # see ToSql.lods
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home, self.calc_tables, self.calc_measured = [], "", [], set()
         self.calc_filters: list = []  # filters on table calculations, as the workbook has them
@@ -288,6 +289,8 @@ class SheetConverter:
                 self.v.check(fixed_bin(self.m.wb, col))
             if self.is_measure(i):
                 return self.measure(i, col)
+            if self.m.fields.sheet_lods(i.ds, F.Ref(i.column)):
+                raise Unsupported(f"[{col.caption}] is an INCLUDE or EXCLUDE formula and is used as a category")
             if i.derivation != "None" and i.derivation not in DATE_PARTS and i.derivation not in DATE_TRUNCS:
                 raise Unsupported(f"'{i.derivation}' of [{col.caption}]")
             if self.m.fields.uses_param(i.ds, i.column):
@@ -355,9 +358,9 @@ class SheetConverter:
         except (Unsupported, F.FormulaError):
             return None
 
-    def sql(self, node, onces: list | None = None) -> str | None:
+    def sql(self, node, onces: list | None = None, lods: list | None = None) -> str | None:
         try:
-            return ToSql(self.m.fields, self.ds, self.params, onces).sql(node)
+            return ToSql(self.m.fields, self.ds, self.params, onces, lods).sql(node)
         except (Unsupported, F.FormulaError) as e:
             self.v.sql_problem = str(e)
             return None
@@ -430,6 +433,8 @@ class SheetConverter:
             raise Unsupported(f"{fn} of a blended data source")
         if source.problem or self.m.missing(ds):
             raise Unsupported(f"the data of {source.caption} could not be read completely")
+        if self.m.fields.sheet_lods(ds, F.Ref(name)):
+            raise Unsupported("an INCLUDE or EXCLUDE formula of a blended data source")
         if len(source.table_ids) > 1:
             raise Unsupported("a blend whose second data source has related tables")
         col = self.m.fields.column(ds, name)
@@ -888,8 +893,28 @@ class SheetConverter:
             if f.calc and set(f.calc[1]) | set(f.calc[2]) != shown and self.v.status != "manual":
                 self.v.manual("A table calculation runs over fields that this visual does not show.")
 
+    def lods_fit(self, node) -> None:
+        """INCLUDE and EXCLUDE depend on the fields of the sheet. Refuse sheets where Power BI could see other fields than Tableau."""
+        lods = self.m.fields.sheet_lods(self.ds, node)
+        if not lods:
+            return
+        shown = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]
+        if self.joins or any(i.table_calc for i in shown + [f.field for f in self.ws.filters]):
+            raise Unsupported("an INCLUDE or EXCLUDE formula on a sheet with a blend or a table calculation")
+        out = {d for n in lods if n.kind == "EXCLUDE" for d in n.dims}
+        if out and (self.gates or self.late):
+            raise Unsupported("an EXCLUDE formula on a sheet filtered by a parameter, by today's date or before a FIXED formula")
+        columns = {d: self.dax().key(d) for d in out}
+        for i in shown:
+            if i.special or i.ds != self.ds or self.is_measure(i) or not out:
+                continue
+            tree, f = self.tree(i), self.field(i)
+            if f is None or any((d == tree) != (f.ref == c) or (d == tree) != (f.sql == self.sql(d)) for d, c in columns.items()):
+                raise Unsupported("an EXCLUDE formula whose field is shown in another form")
+
     def gated(self, node, name: str, label: str, kind: str, fmt=None, column: str = "") -> Field:
         """A measure that also applies the sheet's parameter-driven filters."""
+        self.lods_fit(node)
         key = ("sheet", self.ds, node, self.state(node))
         homes = self.homes(node)
         table = self.m.names.table(self.ds, next(iter(homes)) if len(homes) == 1 else "")
@@ -901,7 +926,7 @@ class SheetConverter:
             taken = name.lower() in self.m.names.taken_measures
             self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and key[3] else ""), t.wrap(dax), fmt, table)
         once = self.once(node)
-        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.after(self.sql(node, self.onces)), homes, once=self.after(once) if once else None)
+        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.after(self.sql(node, self.onces, self.lods)), homes, once=self.after(once) if once else None)
 
     def cell_text(self, i: Instance) -> Field | None:
         """A category shown as text in a grid cell."""
@@ -1654,6 +1679,14 @@ class SheetConverter:
                 by = f" GROUP BY {', '.join(f'o.c{n}' for n, _ in dims)}" if dims else ""
                 queries.append((f"(SELECT {''.join(f'o.c{n}, ' for n, _ in dims)}{total} AS c{single} FROM ({each}) AS o{by})", [single]))
                 continue
+            for k in sorted({int(k) for _, f in measures for k in re.findall('"__lod([0-9]+)"', f.sql)}):  # results of INCLUDE and EXCLUDE
+                how, by, (value,) = self.lods[k]
+                by = [self.after(x) for x in by]
+                part = [f"{q}.c{n}" for n, f in dims if how == "INCLUDE" or f.sql not in by] + (by if how == "INCLUDE" else [])
+                on = " AND ".join(f"{x} IS NOT DISTINCT FROM l.k{j}" for j, x in enumerate(part)) or "TRUE"
+                each = (f"SELECT {''.join(f'{x} AS k{j}, ' for j, x in enumerate(part))}{self.after(value)} AS v FROM ({inner}) AS {q}"
+                        + (f" GROUP BY {', '.join(part)}" if part else ""))
+                inner = f'SELECT {q}.*, l.v AS "__lod{k}" FROM ({inner}) AS {q} JOIN ({each}) AS l ON {on}'
             firsts = ""
             for k in sorted({int(k) for _, f in measures for k in re.findall('"__once([0-9]+)"', f.sql)}):  # one row for each FIXED result of a mark
                 part = [f"{q}.c{n}" for n, _ in dims] + [self.after(x) for x in self.onces[k]]
@@ -1718,7 +1751,7 @@ class SheetConverter:
         if self.joins and any(f.calc for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
             return
-        if any(f.calc for f in calcs) and any(f.once or '"__once' in (f.sql or "") for f in calcs):
+        if any(f.calc for f in calcs) and any(f.once or '"__once' in (f.sql or "") or '"__lod' in (f.sql or "") for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation beside a total of FIXED results"
             return
         if any(f.calc for f in calcs):
@@ -1730,7 +1763,7 @@ class SheetConverter:
                 v.sql = f"SELECT {', '.join(f'c{n}' for n in range(len(fields)))} FROM ({v.sql}) AS s WHERE {' AND '.join(tests)}"
             return
         every = fields + keeps
-        if self.many or any(f.once or '"__once' in f.sql for f in every):
+        if self.many or any(f.once or '"__once' in f.sql or '"__lod' in f.sql for f in every):
             try:
                 sql = self.related_sql(every)
             except Unsupported as e:

@@ -175,6 +175,11 @@ class Model:
             if bad:
                 raise Unsupported(f"it uses [{bad}], which was not converted")
             agg = self.fields.is_agg(ds, col.name)
+            if not agg and self.fields.sheet_lods(ds, tree):
+                rec.dax = ToDax(self.fields, self.names, ds, inline=True).agg(F.Call("SUM", (tree,)))  # raises when there is no rule
+                rec.status = "inline"
+                rec.notes.append("Depends on the fields of the sheet, so it is worked out inside each measure that totals it. The DAX here is its sum.")
+                return
             t = ToDax(self.fields, self.names, ds, inline=agg or self.fields.uses_param(ds, col.name))
             if agg:
                 rec.dax = t.wrap(t.agg(tree))
@@ -265,6 +270,11 @@ class Model:
     def key_column(self, ds: str, node) -> str:
         """Reference to a helper column holding a formula that a level-of-detail expression groups by."""
         table = self.names.table(ds, self.fields.home(ds, node))
+        if isinstance(node, F.Call) and node.name in ("DATEPART", "DATETRUNC") and len(node.args) == 2 and isinstance(node.args[1], F.Ref):
+            parts = DATE_PARTS if node.name == "DATEPART" else DATE_TRUNCS  # the column that sheets show for this part
+            shown = next((d for d, p in parts.items() if F.Lit(p, "string") == node.args[0]), None)
+            if shown:
+                return quote_table(table) + quote_column(self.date_column(ds, node.args[1].name, shown))
         key = ("key", ds, node)
         if key not in self.by_key:
             t = ToDax(self.fields, self.names, ds)

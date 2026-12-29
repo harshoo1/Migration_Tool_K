@@ -49,7 +49,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Filters on the source by week are refused too, and so are weeks that start on a day other than Sunday or Monday.
 
-**13. INCLUDE and EXCLUDE.** Not needed by the 12 dashboards, but by 2 sheets of the pilot.
+**13. INCLUDE and EXCLUDE: what is left.** Grouped by a formula that reads a parameter (2 sheets of Online Retail), and beside table calculations.
 
 ## Group E: proof and product (no conversion code)
 

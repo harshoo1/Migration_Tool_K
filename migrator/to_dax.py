@@ -93,6 +93,7 @@ class ToDax:
         self.here: str | None = None  # the related table whose row is read now. "": the row holds the columns themselves
         self.first: dict = {}  # what is worked out once, before any row loop: (its name, its DAX)
         self.f, self.names, self.ds = fields, names, ds
+        self.on_mark = False  # inside a total of an INCLUDE or EXCLUDE formula
         self.notes: list[str] = []
         self.params: dict[str, str] = {}
         self.n = 0
@@ -146,7 +147,8 @@ class ToDax:
 
     def in_place(self, name: str) -> bool:
         """True if a row formula cannot be a calculated column, because its value depends on the sheet."""
-        return self.f.uses_param(self.ds, name) or bool(self.context) and self.f.holds_lod(self.ds, F.Ref(name))
+        return (self.f.uses_param(self.ds, name) or bool(self.context) and self.f.holds_lod(self.ds, F.Ref(name))
+                or bool(self.f.sheet_lods(self.ds, F.Ref(name))))
 
     def once_before(self, key, dax) -> str:
         """Work something out once, outside every row loop, and give its name. dax: a function that writes it."""
@@ -296,6 +298,11 @@ class ToDax:
         return f"SWITCH(TRUE(), {arms}, {other})"
 
     def lod(self, n: F.Lod, agg: bool) -> str:
+        if self.on_mark and not agg and n.kind in ("INCLUDE", "EXCLUDE"):  # the filters of the mark are the fields of the sheet
+            self.on_mark = False
+            inner = self.agg(n.expr)
+            self.on_mark = True
+            return f"CALCULATE({', '.join([inner] + [f'ALLSELECTED({self.key(d)})' for d in n.dims if n.kind == 'EXCLUDE'])})"
         if agg:
             raise Unsupported("a level-of-detail expression is used without an outer aggregation")
         if n.kind not in ("FIXED", "TABLE"):
@@ -544,13 +551,22 @@ class ToDax:
             return f"COUNTROWS({table})"
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.in_place(arg.name)
         rows = table
-        once = self.f.counted_once(self.ds, arg) if name in ONCE else None
+        by_sheet = self.f.sheet_lods(self.ds, arg)
+        if by_sheet and name not in ONCE | {"MIN", "MAX"}:
+            raise Unsupported(f"{name} of an INCLUDE or EXCLUDE formula")
+        if any(self.f.node_uses_param(self.ds, d) for n in by_sheet for d in n.dims):
+            raise Unsupported("a level-of-detail expression grouped by a formula that reads a parameter")
+        once = self.f.counted_once(self.ds, arg) if name in ONCE or by_sheet else None
+        if by_sheet and (once is None or self.many and any(self.f.node_tables(self.ds, d) != {self.f.home(self.ds, arg)} for d in once[0])):
+            raise Unsupported("a total that mixes an INCLUDE or EXCLUDE formula with a field of the row or of another table")
         if once:  # Tableau takes each result of a level-of-detail expression once, not once per row
             keys = [self.key(d) for d in once[0]]
             rows = f"SUMMARIZE({table}, {', '.join(keys)})" if keys else f"FILTER({{1}}, NOT ISEMPTY({table}))"
             arg, column = once[1], False
         with self.on("" if once else self.f.home(self.ds, arg)):
+            before, self.on_mark = self.on_mark, bool(by_sheet)
             inner = self.row(arg)
+            self.on_mark = before
         if name == "ATTR":
             lo = f"MIN({inner})" if column else f"MINX({table}, {inner})"
             hi = f"MAX({inner})" if column else f"MAXX({table}, {inner})"

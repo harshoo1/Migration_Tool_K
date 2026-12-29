@@ -41,13 +41,14 @@ def total_of(name: str, value: str) -> str:
 
 
 class ToSql:
-    def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None, onces: list | None = None):
+    def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None, onces: list | None = None, lods: list | None = None):
         self.f, self.ds = fields, ds
         self.many = len(fields.wb.datasources[ds].table_ids) > 1
         self.params = params or {}
         self.here: str | None = None  # the related table whose row is read now. Fields of other tables are looked up
         self.inside = False  # within a FIXED formula, whose rows are those of `here`
         self.onces = onces  # keys of FIXED results inside longer formulas; column "__once0" is 1 on one row for each
+        self.lods = lods  # (kind, fields, value) of INCLUDE and EXCLUDE formulas; column "__lod0" holds the result on each row
 
     def text(self, v: str) -> str:
         return "'" + v.replace("'", "''") + "'"
@@ -135,6 +136,11 @@ class ToSql:
                 return f"(SELECT {value} FROM {source})"
             return (f"(SELECT __v FROM (SELECT {', '.join(f'{k} AS __k{i}' for i, k in enumerate(keys))}, {value} AS __v "
                     f"FROM {source} GROUP BY {', '.join(str(i + 1) for i in range(len(keys)))}) AS __lod WHERE {same})")
+        if isinstance(n, F.Lod) and self.lods is not None:
+            entry = (n.kind, *([ToSql(self.f, self.ds, self.params).sql(d) for d in part] for part in (n.dims, [n.expr])))
+            if entry not in self.lods:
+                self.lods.append(entry)
+            return f'"__lod{self.lods.index(entry)}"'
         raise Unsupported("no expected value for this level-of-detail expression")
 
     def once(self, node):
@@ -143,7 +149,7 @@ class ToSql:
             node = self.f.tree(self.ds, node.name)
         if not (isinstance(node, F.Call) and node.name in ONCE and node.name != "PERCENTILE"):
             return None
-        once = self.f.counted_once(self.ds, node.args[0])
+        once = None if self.f.sheet_lods(self.ds, node.args[0]) else self.f.counted_once(self.ds, node.args[0])
         if once is None:
             return None  # sql() works it out, or says why not
         total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else total_of(node.name, "v")
