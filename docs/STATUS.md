@@ -25,22 +25,22 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `efaa71c`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `eae779f`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
 | Urban Audit sample (166 comparisons, with 10 other cities) | 16 | 0 | 0 |
 | Test: related tables | 4 | 0 | 2 |
-| Test: table calculations | 7 | 0 | 5 |
+| Test: table calculations | 8 | 0 | 4 |
 | Test: blends and maps | 8 | 0 | 8 |
-| Test: top N, bottom N, rank, moving | 21 | 0 | 11 |
+| Test: top N, bottom N, rank, moving | 22 | 0 | 10 |
 | Test: whole-sheet formulas, totals, FIXED | 30 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
-| Test: table calculations inside formulas | 29 | 0 | 13 |
-| Test: filters on table calculations | 10 | 0 | 4 |
+| Test: table calculations inside formulas | 31 | 0 | 11 |
+| Test: filters on table calculations | 11 | 0 | 3 |
 | Test: target lines and colours | 8 | 0 | 5 |
 | Test: weeks | 8 | 0 | 4 |
-| Test: order by hand or by a total, Pareto, hidden values, context filters | 26 | 0 | 9 |
+| Test: order by hand, by a total or by name, Pareto, hidden values, context filters | 31 | 0 | 11 |
 | Test: dates from text, days added to a time | 7 | 0 | 2 |
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
 | Test: categories that a parameter switches | 11 | 0 | 0 |
@@ -52,7 +52,7 @@ Commit `efaa71c`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: the order of values on a chart | 10 | 0 | 1 |
 | Test: percent of total on stacked bars | 6 | 0 | 5 |
 | Test: filters by a condition or without a range | 10 | 0 | 6 |
-| Test: bars and a line on one chart | 8 | 0 | 0 |
+| Test: bars and a line on one chart | 10 | 0 | 0 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 82 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
