@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 from tableauhyperapi import (
-    Connection, CreateMode, Inserter, NULLABLE, SqlType, TableDefinition, TableName,
+    Connection, CreateMode, HyperException, Inserter, NULLABLE, SqlType, TableDefinition, TableName,
 )
 
 from . import package
@@ -25,9 +25,11 @@ from .to_dax import Unsupported
 
 SQL_TYPES = {"string": SqlType.text, "integer": SqlType.big_int, "real": SqlType.double,
              "boolean": SqlType.bool, "date": SqlType.date, "datetime": SqlType.timestamp}
+SQL_NAMES = {"string": "TEXT", "integer": "BIGINT", "real": "DOUBLE PRECISION", "boolean": "BOOLEAN", "date": "DATE", "datetime": "TIMESTAMP"}
 EXCEL, TEXT = {"excel-direct"}, {"textscan"}
 JOINS = {"inner": "INNER", "left": "LEFT", "right": "RIGHT", "full": "FULL OUTER"}
 DATE_FORMS = {"en_US": ["%m/%d/%Y", "%m/%d/%y"], "en_GB": ["%d/%m/%Y", "%d/%m/%y"]}
+PART = r"\[((?:[^\]]|\]\])+)\]"
 BAD = object()
 
 
@@ -39,14 +41,20 @@ def build(ds: DataSource, wb: Workbook, hyper, target: Path) -> Path:
             relation = ds.related[home].relation if home else ds.relation
             if relation is None:
                 raise Unsupported("the workbook does not say which file it reads")
-            source = Loader(ds, wb, conn, target.stem).sql(relation)
+            loader = Loader(ds, wb, conn, target.stem)
+            source = loader.sql(relation)
             cols = [c for c in ds.columns.values() if c.parent and c.table == home]
             if not cols:
                 raise Unsupported("the workbook does not list its columns")
-            picked = ", ".join(f"{quote(c.parent)}.{quote(c.remote)} AS {quote(c.name)}" for c in cols)
+            # A column whose values are unknown is left out, so only the sheets that use it stop.
+            cols = [c for c in cols if (c.parent, c.remote) not in loader.unknown]
+            picked = ", ".join(f"{loader.field(c.parent, c.remote)} AS {quote(c.name)}" for c in cols)
             name = str(TableName("Extract", home or "Extract"))
             conn.catalog.create_schema_if_not_exists("Extract")
-            conn.execute_command(f"CREATE TABLE {name} AS SELECT {picked} FROM {source}")
+            try:
+                conn.execute_command(f"CREATE TABLE {name} AS SELECT {picked} FROM {source}")
+            except HyperException as e:  # such as a join of a number with a text
+                raise Unsupported(f"its tables could not be combined ({str(e).splitlines()[0]})") from e
             if home:
                 ds.related[home].stored = f"[Extract].[{home}]"
         conn.execute_command("DROP SCHEMA \"raw\" CASCADE")
@@ -59,7 +67,22 @@ def build(ds: DataSource, wb: Workbook, hyper, target: Path) -> Path:
 class Loader:
     def __init__(self, ds: DataSource, wb: Workbook, conn, database: str):
         self.ds, self.wb, self.conn, self.database = ds, wb, conn, database
+        self.made: dict[tuple[str, str], str] = {}  # columns made by a pivot or a merge -> their SQL
+        self.types: dict[tuple[str, str], str] = {}  # (table, column) -> its type
+        self.unknown: set[tuple[str, str]] = set()
+        self.sheets: dict[str, str] = {}  # table -> the name of its Excel sheet, empty if Tableau writes it differently
         conn.catalog.create_schema_if_not_exists("raw")
+
+    def field(self, table: str, column: str) -> str:
+        if (table, column) in self.unknown:
+            raise Unsupported(f"it uses the field '{column}' of a union, whose values this tool does not know")
+        return self.made.get((table, column)) or f"{quote(table)}.{quote(column)}"
+
+    def make(self, table: str, column: str, kind: str, sql: str) -> None:
+        if (table, column) in self.types:
+            raise Unsupported(f"two of its steps make a column '{column}'")
+        self.types[(table, column)] = kind
+        self.made[(table, column)] = sql
 
     def sql(self, r) -> str:
         """FROM clause for a table or a join of tables."""
@@ -71,8 +94,115 @@ class Loader:
             test = r.find("clause/expression")
             if len(sides) == 2 and test is not None:
                 return f"({self.sql(sides[0])} {JOINS[r.get('join')]} JOIN {self.sql(sides[1])} ON {self.test(test)})"
-        raise Unsupported({"union": "it stacks several files (a union)", "text": "it uses a custom SQL query"}.get(
-            kind, f"it is built with a step of type '{kind}'"))
+        if kind in ("union", "pivot", "project"):
+            return getattr(self, kind)(r)
+        extract = "and has no extract. In Tableau, create an extract and save as .twbx"
+        raise Unsupported({"batch-union": f"it stacks all files that fit a name pattern (a wildcard union) {extract}",
+                           "text": f"it uses a custom SQL query {extract}"}.get(kind, f"it is built with a step of type '{kind}'"))
+
+    def union(self, r) -> str:
+        """Stacked tables. Columns are matched by name, whatever the case; a table without the column gives empty values."""
+        name, parts = r.get("name"), r.findall("relation")
+        columns = [(c.get("name"), c.get("datatype")) for c in r.findall("columns/column")]
+        kinds = {self.ds.files.get(p.get("connection") or "", {}).get("class", "") for p in parts}
+        if r.get("all") != "true" or not parts or not columns or any(p.get("type") != "table" for p in parts):
+            raise Unsupported("it stacks files in a way this tool does not know")
+        if len(kinds) != 1 or not kinds <= EXCEL | TEXT:
+            raise Unsupported("it stacks tables that are not all Excel sheets or all text files")
+        excel = kinds == EXCEL
+        wanted = {n.casefold(): t for n, t in columns}
+        if len(wanted) < len(columns):
+            raise Unsupported("two columns of its stacked tables differ only in capital letters")
+        sources = [self.load(p, {c.get("name") for c in p.findall("columns/column")
+                                 if (c.get("datatype"), wanted.get(c.get("name").casefold())) == ("integer", "string")}) for p in parts]
+        selects = [[] for _ in parts]
+        used = [set() for _ in parts]
+        for column, kind in columns:
+            if kind not in SQL_TYPES:
+                raise Unsupported(f"column '{column}' has the type '{kind}'")
+            has = [next((c for c in p.findall("columns/column") if c.get("name").casefold() == column.casefold()), None) for p in parts]
+            self.types[(name, column)] = kind
+            made = all(c is None for c in has)
+            if made and not (column == "Sheet" and excel and all(self.sheets[p.get("name")] for p in parts)
+                             or column == "Table Name" and not excel):
+                # Path, the table name of Excel sheets, and sheets whose name Tableau rewrote: what they hold is not documented.
+                self.unknown.add((name, column))
+                continue
+            for i, (p, c) in enumerate(zip(parts, has)):
+                if made:
+                    value = literal(self.sheets[p.get("name")] if excel else file_name(p.get("table") or "", ""))
+                elif c is None:
+                    value = f"CAST(NULL AS {SQL_NAMES[kind]})"
+                else:
+                    used[i].add(c.get("name"))
+                    value = self.widen(quote(c.get("name")), c.get("datatype"), kind, column)
+                selects[i].append(f"{value} AS {quote(column)}")
+        for p, seen in zip(parts, used):
+            lost = {c.get("name") for c in p.findall("columns/column")} - seen
+            if lost:
+                raise Unsupported(f"the workbook does not say where column '{min(lost)}' goes when its tables are stacked")
+        rows = " UNION ALL ".join(f"SELECT {', '.join(s)} FROM {source}" for source, s in zip(sources, selects))
+        return f"({rows}) AS {quote(name)}"
+
+    def widen(self, value: str, have: str, want: str, column: str) -> str:
+        if have == want:
+            return value
+        if (have, want) == ("integer", "string"):  # read as text, see load
+            return value
+        if (have, want) == ("integer", "real"):
+            return f"CAST({value} AS DOUBLE PRECISION)"
+        raise Unsupported(f"column '{column}' is {have} in one place and {want} in another")
+
+    def pivot(self, r) -> str:
+        """Columns turned into rows: one row for each pivoted column, empty values included."""
+        name, tag, groups = r.get("name"), r.find("tag"), r.findall("groups/group")
+        inner = r.findall("relation")
+        labels = [] if tag is None else [bare(v.get("name")) for v in tag.findall("value")]
+        kinds = {c.get("name"): c.get("datatype") for c in r.findall("columns/column")}
+        if len(inner) != 1 or not labels or not groups or any(len(g.findall("field")) != len(labels) for g in groups):
+            raise Unsupported("its pivot is stored in a way this tool does not know")
+        source = self.sql(inner[0])
+        step = f"{quote(name + ' step')}(\"n\")"
+        def pick(values):
+            return f"CASE {quote(name + ' step')}.\"n\" " + " ".join(f"WHEN {i} THEN {v}" for i, v in enumerate(values)) + " END"
+        for g in groups:
+            values = []
+            for f in g.findall("field"):
+                table, column = self.reference(f.get("name"))
+                values.append(self.widen(self.field(table, column), self.types.get((table, column)), kinds.get(g.get("name")), column))
+            self.make(name, g.get("name"), kinds[g.get("name")], pick(values))
+        self.make(name, tag.get("name"), "string", pick([literal(x) for x in labels]))
+        return f"({source} CROSS JOIN (VALUES {', '.join(f'({i})' for i in range(len(labels)))}) AS {step})"
+
+    def project(self, r) -> str:
+        """Fields of a union that were merged into one: the first value that is not empty."""
+        inner, merged = r.findall("relation"), []
+        for c in r.findall("columns/column"):
+            if c.get("datatype") or c.get("project-type", "coalesce") != "coalesce":
+                raise Unsupported("one of its merged fields was changed afterwards")
+            if c.get("project-type"):
+                merged.append(c.get("name"))
+        bindings = {b.get("name"): b.get("expression") for b in r.findall("bindings/binding")}
+        if len(inner) != 1 or not merged or set(merged) != set(bindings):
+            raise Unsupported("it is built with a step of type 'project'")
+        source = self.sql(inner[0])
+        for target, formula in bindings.items():
+            names = re.findall(rf"IF NOT ISNULL\(({PART}\.{PART})\)", formula)
+            fields = [n[0] for n in names]
+            if " ".join(formula.split()) != " ".join([f"{'ELSE' if i else ''}IF NOT ISNULL({f}) THEN {f}" for i, f in enumerate(fields)] + ["ELSE NULL END"]):
+                raise Unsupported("two of its fields are merged by a formula")
+            refs = [self.reference(f) for f in fields]
+            kinds = {self.types.get(x) for x in refs}
+            if len(kinds) != 1 or None in kinds:
+                raise Unsupported("it merges fields of different types")
+            self.make(*self.reference(target), kinds.pop(), f"COALESCE({', '.join(self.field(*x) for x in refs)})")
+        return source
+
+    def reference(self, text: str) -> tuple[str, str]:
+        m = re.fullmatch(rf"{PART}\.{PART}", text or "")
+        if not m:
+            raise Unsupported("one of its steps names a column in a way this tool does not know")
+        return tuple(x.replace("]]", "]") for x in m.groups())
 
     def test(self, e) -> str:
         kids = e.findall("expression")
@@ -80,12 +210,12 @@ class Loader:
             return "(" + " AND ".join(self.test(k) for k in kids) + ")"
         if e.get("op") == "=" and len(kids) == 2:
             return " = ".join(self.test(k) for k in kids)
-        m = re.fullmatch(r"\[((?:[^\]]|\]\])+)\]\.\[((?:[^\]]|\]\])+)\]", e.get("op") or "")
-        if m and not kids:
-            return ".".join(quote(x.replace("]]", "]")) for x in m.groups())
+        if not kids and re.fullmatch(rf"{PART}\.{PART}", e.get("op") or ""):
+            return self.field(*self.reference(e.get("op")))
         raise Unsupported("its tables are joined by a formula")
 
-    def load(self, r) -> str:
+    def load(self, r, as_text=frozenset()) -> str:
+        """Read one file. Whole numbers in the columns `as_text` are kept as text."""
         settings = self.ds.files.get(r.get("connection") or "", {})
         kind = settings.get("class", "")
         layout = r.find("columns")
@@ -99,7 +229,10 @@ class Loader:
         for name, t in columns:
             if t not in SQL_TYPES:
                 raise Unsupported(f"column '{name}' has the type '{t}'")
+            self.types[(r.get("name"), name)] = t
         file = settings.get("filename", "")
+        if kind in TEXT:  # one connection serves every text file of its folder
+            file = file_name(r.get("table") or "", file)
         if kind in TEXT and settings.get("directory"):
             file = settings["directory"].rstrip("/\\") + "/" + file
         path = package.locate(self.wb.root, file)
@@ -109,7 +242,8 @@ class Loader:
         if kind in EXCEL:
             if settings.get("cleaning") == "yes":
                 raise Unsupported("it uses Tableau's Data Interpreter")
-            rows, dates = excel_rows(path, r.get("table") or "", layout.get("gridOrigin") or ""), []
+            (title, rows), dates = excel_rows(path, r.get("table") or "", layout.get("gridOrigin") or ""), []
+            self.sheets[r.get("name")] = title if sheet_name(r.get("table") or "") == title else ""
         else:
             rows, dates = text_rows(path, layout), DATE_FORMS.get(layout.get("locale"), [])
         if layout.get("header", "yes") == "yes":
@@ -121,7 +255,13 @@ class Loader:
                     raise Unsupported(f"{short} has changed: column {i + 1} is '{seen}' and the workbook expects '{name}'")
             if len(head) < len(columns):
                 raise Unsupported(f"{short} has changed: it has {len(head)} columns and the workbook expects {len(columns)}")
-        return self.insert(r.get("name"), columns, rows, dates, short)
+        columns = [(name, "string" if name in as_text else t) for name, t in columns]
+        table = self.insert(r.get("name"), columns, rows, dates, short)
+        for name in as_text:
+            # "007" would be 7 for Tableau, which reads the column as numbers first.
+            if self.conn.execute_scalar_query(f"SELECT COUNT(*) FROM {table} WHERE {quote(name)} IS NOT NULL AND NOT ({quote(name)} ~ '^(0|-?[1-9][0-9]*)$')"):
+                raise Unsupported(f"column '{name}' of {short} holds numbers written in an unusual way, and is text in another table")
+        return table
 
     def extract(self, r, settings) -> str:
         """A table of a Tableau data file that the workbook reads directly, without an extract of its own."""
@@ -182,6 +322,29 @@ class Loader:
             if b:
                 self.wb.issues.append(Issue("check", self.ds.caption, f"{b:,} values in column '{n}' of {short} are not a valid {t} and were left empty."))
         return str(table)
+
+
+def bare(name: str) -> str:
+    return re.sub(rf"^{PART}$", r"\1", name or "").replace("]]", "]")
+
+
+def literal(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def file_name(table: str, known: str) -> str:
+    """The text file behind a table such as [sales#csv]. Tableau writes # for a dot."""
+    name = bare(table)
+    if not name or name == known.replace(".", "#"):
+        return known
+    return name if "." in name else name.replace("#", ".")
+
+
+def sheet_name(table: str) -> str:
+    m = re.fullmatch(r"\[?'?(.+?)\$'?([A-Z]+\d+:[A-Z]+\d+)?\]?", table)
+    if not m or m.group(2):
+        raise Unsupported("it reads a named range of an Excel sheet")
+    return m.group(1).replace("''", "'")
 
 
 def convert(v, kind: str, date_forms):
@@ -248,30 +411,28 @@ def text_rows(path: Path, layout):
 
 
 def excel_rows(path: Path, table: str, grid: str):
-    """Rows from the header down. Tableau records where the table starts."""
-    m = re.fullmatch(r"\[?'?(.+?)\$'?([A-Z]+\d+:[A-Z]+\d+)?\]?", table)
-    if not m or m.group(2):
-        raise Unsupported("it reads a named range of an Excel sheet")
+    """The name of the sheet, and its rows from the header down. Tableau records where the table starts."""
+    wanted = sheet_name(table)
     start = re.match(r"([A-Z]+)(\d+):([A-Z]+)(\d+)", grid)
     first_col, first_row = (number(start.group(1)), int(start.group(2))) if start else (1, 1)
     kind = package.identify(path)
     if kind == "zip":
         import openpyxl
         book = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        sheet = next((s for s in book.worksheets if same_sheet(s.title, m.group(1))), None)
+        sheet = next((s for s in book.worksheets if same_sheet(s.title, wanted)), None)
         if sheet is None:
-            raise Unsupported(f"{path.name} has no sheet '{m.group(1)}'")
+            raise Unsupported(f"{path.name} has no sheet '{wanted}'")
         sheet.reset_dimensions()
-        return (list(r) for r in sheet.iter_rows(min_row=first_row, min_col=first_col, values_only=True))
+        return sheet.title, (list(r) for r in sheet.iter_rows(min_row=first_row, min_col=first_col, values_only=True))
     import xlrd
     try:
         book = xlrd.open_workbook(str(path))
     except xlrd.XLRDError as e:
         raise Unsupported(f"{path.name} is not a readable Excel file") from e
-    sheet = next((s for s in book.sheets() if same_sheet(s.name, m.group(1))), None)
+    sheet = next((s for s in book.sheets() if same_sheet(s.name, wanted)), None)
     if sheet is None:
-        raise Unsupported(f"{path.name} has no sheet '{m.group(1)}'")
-    return ([old_cell(c, book.datemode) for c in sheet.row(i)[first_col - 1:]] for i in range(first_row - 1, sheet.nrows))
+        raise Unsupported(f"{path.name} has no sheet '{wanted}'")
+    return sheet.name, ([old_cell(c, book.datemode) for c in sheet.row(i)[first_col - 1:]] for i in range(first_row - 1, sheet.nrows))
 
 
 def same_sheet(title: str, wanted: str) -> bool:

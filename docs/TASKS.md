@@ -63,4 +63,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **16. Try the Claude Code step live.** Run a workbook with a formula that has no rule on a computer where Claude Code is signed in.
 
-**17. Data beyond extracts.** Unions, pivots, custom SQL and database connections (`files.py`, `workbook.py`, `semantic.py`).
+**17. Data beyond extracts: what is left.** Unions, merged fields and pivots of files are done, and anything with an extract works, databases and custom SQL included. Left, all in `files.py`:
+- Live databases and custom SQL without an extract. The tool would need the user's sign-in to the database. Until then the report asks for an extract.
+- Wildcard unions: which value `Path` holds, and which files Tableau takes.
+- `Table Name` of Excel unions, joins by a formula (`[BookID1]+[BookID2]`), number columns with percent signs, the Data Interpreter. For each, find a real workbook that shows Tableau's result.

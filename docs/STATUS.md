@@ -18,7 +18,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 |---|---|---|
 | 2. Test bench | Expected numbers, comparison on Microsoft Analysis Services at every push | Reference exports from Tableau itself |
 | 3. One workbook, end to end | The Urban Audit sample: 16 of 16 sheets match | Opening it in Power BI |
-| 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
+| 4. Data and model | Extracts of any source, Excel, CSV, joins, unions, pivots, related tables, blends, missing files, data totals | Live databases and custom SQL without an extract, wildcard unions |
 | 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians, and nested table calculations with different settings |
 | 6. Visuals | Common charts, tables, simple maps, target lines, bars with a line, reference lines, the order of values, filters, layout | Other mixes of axes or chart types on a sheet, Gantt bars with a length, reference lines for each pane, actions, stories |
 | 7. Pilot | First runs on eight unseen dashboards, [user guide](USER_GUIDE.md) | New unseen dashboards for the final figure |
@@ -55,6 +55,7 @@ Commit `12269fa`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: numbers written on charts | 9 | 0 | 0 |
 | Test: a data file read directly, a parameter on Colour | 3 | 0 | 0 |
 | Test: tables split by a field on Detail or Colour | 6 | 0 | 0 |
+| Test: unions, merged fields, pivots, a query behind an extract | 0 | 0 | 14 |
 | Test: percent of total on stacked bars | 6 | 0 | 5 |
 | Test: filters by a condition or without a range | 10 | 0 | 6 |
 | Test: bars and a line on one chart | 10 | 0 | 0 |

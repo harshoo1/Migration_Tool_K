@@ -32,7 +32,7 @@ Files are recognised by their first bytes, not by their extension.
 | `.twb` | XML | Parsed directly |
 | `.hyper` | Tableau's binary database, as an extract or read directly by the workbook | Tableau's official Hyper API, on a copy, so values are exact |
 | `.tde` | Older binary format | Not readable outside Tableau: the report says to save it again in Tableau |
-| Excel, CSV | Used when there is no extract | Read with the types and layout the workbook recorded. A changed or missing file stops the read. Joins on equal fields are supported |
+| Excel, CSV | Used when there is no extract | Read with the types and layout the workbook recorded. A changed or missing file stops the read. Joins on equal fields, unions, merged fields of a union and pivots are supported (see below) |
 | Images | PNG, JPG | Copied into the report |
 | Result cache | Tableau's saved query results | Not converted. The sample's cache is used in the tests to confirm our numbers |
 
@@ -45,6 +45,13 @@ Tableau (2020.2 and later) keeps related tables apart, so an order's sales count
 - **Keys.** Several fields, a formula, or empty keys get one added key column. Keys that differ only by upper or lower case are refused, because Power BI would merge them.
 
 After writing, the data is unpacked again and its rows and totals are compared with Tableau's data. `checks/_data_totals.dax` returns the same totals from Power BI.
+
+**Files without an extract** are put together like this (`files.py`, `Loader`):
+
+- **Union:** all rows of all tables. Columns are matched by name, whatever the case. A table without the column gives empty values. The file name (`Table Name` of text files) and the `Sheet` of Excel files are filled in. `Path`, and `Table Name` of Excel files, are not known, so sheets that use them are not converted.
+- **Merged fields:** the first value that is not empty.
+- **Pivot:** one row for each pivoted column, also when its value is empty.
+- **With an extract none of this is needed:** Tableau has stored the finished rows, whether they came from files, a database or a custom SQL query. That is why an extract is the way out for everything below that cannot be read.
 
 **A formula that reads several tables**, such as `IF [Is Subscription] THEN [Revenue] END` with the product in one table and the order in the other, is worked out on the table whose rows each lead to exactly one row of the others (`Fields.hosted`). The other values are looked up from there: RELATED in DAX, a subquery in the SQL. Table calculations over several tables use the same table as their source. This is done only when the data shows that the key is unique on the other side and that no row of either table is without a match. Otherwise Tableau's join could keep or drop rows, so the formula is refused.
 
@@ -159,10 +166,9 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Table calculations that restart in each pane, percentile, difference from the first or a fixed value, two steps in one other than a running percent of total, medians, windows that leave out the current row, nested table calculations with different settings, INCLUDE and EXCLUDE in the cases named above
 - Blends whose second source has related tables, or that show its categories, its distinct counts or its own formulas; links through formulas, renamed values or another date level
 - Row formulas over several related tables when a key repeats on both sides or some rows have no match, relationships other than equal fields, filters on a related data source
-- Files combined by a union or pivot, custom SQL, the Data Interpreter, named Excel ranges
+- Without an extract: custom SQL, database connections, unions by a name pattern (wildcard), joins by a formula, percent signs in number columns, the Data Interpreter, named Excel ranges
 - Clusters
 - Data sources whose fiscal year does not start in January
-- Live database connections
 - Maps with several layers, territories made by grouping places, maps split by a field that is not a place
 - Gantt bars with a length (such as time lines and waterfalls), density charts, stories, most dashboard actions
 - Relative date filters by hour or minute, or on the data source around today; filters on a row number along text with digits or signs, or on a calculation with its own sort order, top N by percent, as a context filter itself, together with another top N, or after a context filter when a FIXED formula or fields of several related tables are involved

@@ -189,4 +189,5 @@ def test_excel_sheet_starting_away_from_the_corner(tmp_path):
     for r in ([], [None, "Name", "N"], [None, "x", 1]):
         wb.active.append(r)
     wb.save(tmp_path / "a.xlsx")
-    assert list(files.excel_rows(tmp_path / "a.xlsx", "['My Data$']", "B2:C3:no:A1:C3:0")) == [["Name", "N"], ["x", 1]]
+    title, rows = files.excel_rows(tmp_path / "a.xlsx", "['My Data$']", "B2:C3:no:A1:C3:0")
+    assert title == "My Data" and list(rows) == [["Name", "N"], ["x", 1]]
