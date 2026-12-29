@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `bedd03c`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `ba3c20e`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Commit `bedd03c`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: top N, bottom N, rank, moving | 22 | 0 | 10 |
 | Test: whole-sheet formulas, totals, FIXED | 30 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
-| Test: table calculations inside formulas | 33 | 0 | 11 |
+| Test: table calculations inside formulas | 42 | 0 | 11 |
 | Test: filters on table calculations | 11 | 0 | 3 |
 | Test: target lines and colours | 8 | 0 | 5 |
 | Test: weeks | 8 | 0 | 4 |

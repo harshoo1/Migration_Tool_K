@@ -152,7 +152,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 
 ## Not converted yet
 
-- Table calculations that restart in each pane, percentile, difference from the first or a fixed value, two steps in one, medians, running sums inside a longer formula, one table calculation inside another, INCLUDE and EXCLUDE in the cases named above
+- Table calculations that restart in each pane, percentile, difference from the first or a fixed value, two steps in one other than a running percent of total, medians, windows that leave out the current row, nested table calculations with different settings, INCLUDE and EXCLUDE in the cases named above
 - Blends whose second source has related tables, or that show its categories, its distinct counts or its own formulas; links through formulas, renamed values or another date level
 - Row formulas over several related tables when a key repeats on both sides or some rows have no match, relationships other than equal fields, filters on a related data source
 - Files combined by a union or pivot, custom SQL, the Data Interpreter, named Excel ranges
@@ -164,6 +164,6 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Relative date filters by hour or minute, or on the data source around today; filters on a row number along text with digits or signs, or on a calculation with its own sort order, top N by percent, as a context filter itself, together with another top N, or after a context filter in related tables or with a FIXED formula
 - A category that uses a FIXED formula whose result changes with a context filter of the sheet
 - On screen: an order set by hand in a table or matrix, the order of colours and columns, orders of several fields at once
-- Reference lines for each pane or cell, at Tableau's "Total", from another number than the one on the axis, bands and distributions
+- Reference lines for each pane or cell, on the second scale of a chart with bars and a line, at Tableau's "Total", from another number than the one on the axis, bands and distributions
 
 The state of each phase is in [STATUS.md](STATUS.md), the open work in [TASKS.md](TASKS.md).
