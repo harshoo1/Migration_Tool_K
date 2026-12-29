@@ -254,7 +254,7 @@ class _Reader:
             for ci in dep.findall("column-instance"):
                 out[(dep.get("datasource"), bare(ci.get("name")))] = Instance(
                     dep.get("datasource"), bare(ci.get("column")),
-                    ci.get("derivation", "None"), ci.get("type", "nominal"),
+                    MONTH_YEAR.get(ci.get("derivation"), ci.get("derivation", "None")), ci.get("type", "nominal"),
                     ci.find("table-calc") is not None, table_calc(ci.findall("table-calc")))
         return out
 
@@ -346,6 +346,8 @@ class _Reader:
 
     def sheet_filter(self, x, known) -> Filter | None:
         f = self.filter(x, known)
+        if f and re.search(r"\]\.\[my:", x.get("column") or "") and f.kind != "all":
+            f = first_days(f)
         if f:
             f.context = x.get("context") == "true"
             f.hidden = x.get("kind") == "hide"
@@ -492,6 +494,18 @@ class _Reader:
 
 SHORT = {"none": "None", "yr": "Year", "qr": "Quarter", "mn": "Month", "dy": "Day", "tyr": "Year-Trunc",
          "tqr": "Quarter-Trunc", "tmn": "Month-Trunc", "twk": "Week-Trunc", "tdy": "Day-Trunc"}
+
+
+MONTH_YEAR = {"MY": "Month-Trunc"}  # month and year: the same months, stored in filters as 202307
+
+
+def first_days(f: Filter) -> Filter:
+    """A filter on months written as 202307, with the first day of each month instead."""
+    values = [*f.values, f.low, f.high]
+    if f.kind not in ("in", "notin", "range") or not all(v is None or re.fullmatch(r"\d{4}(0[1-9]|1[0-2])", v) for v in values):
+        return Filter(f.field, "unsupported", detail="this kind of filter on a month and year")
+    day = [v and f"#{v[:4]}-{v[4:]}-01#" for v in values]
+    return Filter(f.field, f.kind, day[:-2], low=day[-2], high=day[-1])
 
 
 def linked_field(ref: str | None) -> tuple[str, str]:

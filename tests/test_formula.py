@@ -35,6 +35,10 @@ def test_known_translations(text, agg, expected):
     assert dax(text, agg) == expected
 
 
+def test_nullif_is_an_if():
+    assert F.parse("NULLIF([a], 0)") == F.parse("IF [a] = 0 THEN NULL ELSE [a] END")
+
+
 def test_null_is_never_less_than_a_number():
     assert "NOT ISBLANK('T'[r]) && 'T'[r] < 5" in dax("IF [r] < 5 THEN 1 END")
 

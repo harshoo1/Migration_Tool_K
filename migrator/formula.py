@@ -231,6 +231,8 @@ class _Parser:
                 while self.take(","):
                     args.append(self.or_())
                 self.need(")")
+            if value.upper() == "NULLIF" and len(args) == 2:  # empty if both are equal, else the first
+                return If(((Bin("=", *args), Lit(None, "null")),), args[0])
             return Call(value.upper(), tuple(args))
         if self.take("("):
             n = self.or_()

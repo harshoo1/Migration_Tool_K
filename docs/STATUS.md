@@ -7,8 +7,8 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 194 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 114 (73%).
+- On 12 real dashboards from Tableau Public, 195 of 246 sheets convert. The rest are listed as not converted, with the reason.
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 121 (78%).
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -64,7 +64,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Merchandise Sales Dashboard | 25 of 35 |
 | Sales Summary | 2 of 5 |
 | Superstore Performance, Executive Summary | 26 of 29 |
-| CRM Sales Dashboard | 10 of 12 |
+| CRM Sales Dashboard | 11 of 12 |
 | Supply chain Dashboard | 27 of 35 |
 | Email Marketing Campaign Dashboard | 43 of 50 |
 | Netflix Catalog Explorer | 0 of 1 |
@@ -78,8 +78,8 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 | Dashboard | First run | Now |
 |---|---|---|
 | E-Commerce (Software) Sales Dashboard | 26 of 48 | 37 of 48 |
-| Game Log Dashboard | 16 of 26 | 19 of 26 |
-| Global Software Retail Analytics | 0 of 56 | 49 of 56 |
+| Game Log Dashboard | 16 of 26 | 21 of 26 |
+| Global Software Retail Analytics | 0 of 56 | 54 of 56 |
 | Jump Plots, no table calculations | 0 of 5 | 0 of 5 |
 | Online Retail Dashboard | 6 of 21 | 9 of 21 |
 

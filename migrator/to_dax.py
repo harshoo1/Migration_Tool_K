@@ -427,6 +427,12 @@ class ToDax:
             f = self.truth(args[0], agg, False)
             unknown = self.value(args[3], agg) if len(args) > 3 else "BLANK()"
             return f"IF({t}, {a}, IF({f}, {self.value(args[2], agg)}, {unknown}))"
+        if name == "PROPER":
+            # A letter is a capital after anything that is no letter or digit. " " & text shifts the text by one: the character before.
+            before = 'MID(" " & {0}, [Value], 1)'
+            joins = f'NOT EXACT(UPPER({before}), LOWER({before})) || CONTAINSSTRINGEXACT("0123456789", {before})'
+            return self.guarded(args, f'CONCATENATEX(GENERATESERIES(1, LEN({{0}})), IF({joins}, LOWER(MID({{0}}, [Value], 1)), '
+                                      'UPPER(MID({0}, [Value], 1))), "", [Value], ASC)', agg)
         if name == "TRIM":
             self.note("Power BI's TRIM also shortens repeated spaces inside the text.")
             return self.guarded(args, "TRIM({0})", agg)
@@ -441,7 +447,7 @@ class ToDax:
         if name == "FLOAT":
             return self.guarded(args, "IFERROR(VALUE({0}), BLANK())" if self.type(args[0]) == "string" else "CONVERT({0}, DOUBLE)", agg)
         if name in ("TODAY", "NOW"):
-            self.note("Power BI online uses UTC for today and now.")
+            self.note("Power BI online uses UTC for today and now. A column that reads them moves on only when the data is refreshed, so refresh once a day.")
             return name + "()"
         if name in ("DATEPART", "DATETRUNC", "DATENAME", "DATEADD", "DATEDIFF"):
             return self.date_part(name, args, agg)

@@ -15,6 +15,7 @@ import json
 import math
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 from lxml import etree
@@ -130,6 +131,8 @@ def compare(result: Path, work: Path) -> bool:
         with open(result / "checks" / f"{s['file']}.expected.csv", newline="", encoding="utf-8") as f:
             expected = [[None if v == "\\N" else v for v in r] for r in csv.reader(f)][1:]
         try:
+            if s.get("day") and s["day"] != str(date.today()):
+                raise ValueError(f"its numbers follow today's date and were worked out on {s['day']}: convert again and compare on the same day")
             lines.append(compare_sheet(s, expected, read_answer(work / "answers" / f"{s['id']}.xml")))
         except (ValueError, OSError, etree.XMLSyntaxError) as e:
             lines.append({"sheet": s["sheet"], "case": s["case"], "rows": len(expected), "matches": False, "empty_rows": 0, "differences": [str(e)]})

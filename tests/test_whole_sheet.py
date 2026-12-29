@@ -43,6 +43,10 @@ FORMULAS = {  # name: (type, formula)
     "any big": ("integer", "IF MAX([Sales] > 60) THEN 1 ELSE 0 END"), "all big": ("integer", "IF MIN([Sales] > 60) THEN 1 ELSE 0 END"),
     "place": ("integer", "RANK_UNIQUE(SUM([Sales]))"), "bare": ("string", "Cust+[Region]"),
     "up": ("boolean", "SUM([cy]) > 30"),
+    "no ten": ("integer", "NULLIF([Sales], 10)"), "ratio": ("real", "SUM([Sales]) / NULLIF(SUM([Sales]) - 60, 0)"),
+    "not bob": ("string", "NULLIF([Cust], 'bob')"), "all kept": ("integer", "NULLIF([Sales], NULLIF([Sales], [Sales]))"),
+    "old": ("integer", "IF DATEDIFF('day', [Date], TODAY()) > 0 AND TODAY() >= {MAX([Date])} THEN [Sales] END"), "future": ("integer", "IF [Date] > TODAY() THEN 1 ELSE 0 END"),
+    "proper": ("string", "PROPER([Cust] + \"-mae o'NEIL 3RD  a?B é\")"),
 }
 
 
@@ -59,7 +63,7 @@ def top(count, by):
 
 ATLEAST_90 = "<filter class='quantitative' column='[d].[sum:Sales:qk]' included-values='in-range'><min>90</min></filter>"
 NOT_EMPTY = "<filter class='quantitative' column='[d].[sum:Sales:qk]' included-values='non-null'/>"
-HOW = {"none": "None", "sum": "Sum", "avg": "Avg", "usr": "User"}
+HOW = {"none": "None", "sum": "Sum", "avg": "Avg", "usr": "User", "my": "MY"}
 
 
 def instance(name):
@@ -100,6 +104,14 @@ SHEETS = {
     # Refused:
     "constant": sheet("constant", [], ["sum:half:qk"]), "constant by boss": sheet("constant by boss", [BOSS], ["sum:half:qk"]),
     "lost field": sheet("lost field", [BOSS], ["sum:lost:qk"]),
+    "no ten": sheet("no ten", [CUST], ["sum:no ten:qk"]), "ratio": sheet("ratio", [CUST], ["usr:ratio:qk"]),
+    "not bob": sheet("not bob", ["none:not bob:nk"], [SALES]), "all kept": sheet("all kept", [CUST], ["sum:all kept:qk"]),
+    "proper": sheet("proper", ["none:proper:nk"], [SALES]),
+    "old": sheet("old", [CUST], ["sum:old:qk"]), "future": sheet("future", [CUST], ["sum:future:qk"]),
+    "months": sheet("months", ["my:Date:ok"], [SALES]),
+    "two months": sheet("two months", [CUST], [SALES], filters="<filter class='categorical' column='[d].[my:Date:ok]'><groupfilter function='union'>"
+                        "<groupfilter function='member' level='[my:Date:ok]' member='202301'/><groupfilter function='member' level='[my:Date:ok]' member='202402'/>"
+                        "</groupfilter></filter>").replace("<column-instance", instance("my:Date:ok") + "<column-instance", 1),
     "mixed detail": sheet("mixed detail", [BOSS], ["sum:share:qk"]),
     "large places": sheet("large places", [CUST], ["usr:place:qk"], filters=ATLEAST_90),
     "place by boss": sheet("place by boss", [BOSS], ["usr:place:qk"]),
@@ -230,6 +242,19 @@ def test_a_rank_written_beside_the_axis(done):
 def test_field_names_without_brackets(done):
     assert F.parse("Party+[Gender]") == F.parse("[Party]+[Gender]")
     assert rows(done, "bare")[0] == ("annNorth", "100")
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("no ten", {"ann": 120, "bob": 50, "cat": 90}), ("ratio", {"ann": 2, "bob": None, "cat": 3}),
+    ("not bob", {"ann": 120, None: 60, "cat": 90}), ("all kept", {"ann": 120, "bob": 60, "cat": 90}),
+    ("old", {"ann": 120, "bob": 60, "cat": 90}), ("future", {"ann": 0, "bob": 0, "cat": 0}),  # the last order is of 2024
+    ("proper", {"Ann-Mae O'Neil 3rd  A?B É": 120, "Bob-Mae O'Neil 3rd  A?B É": 60, "Cat-Mae O'Neil 3rd  A?B É": 90}),
+    ("months", {"2023-01-01": 110, "2024-01-01": 20, "2024-02-01": 140}), ("two months", {"ann": 100, "bob": 60, "cat": 90}),
+])
+def test_small_rules(done, name, expected):
+    def cell(v):
+        return None if v == "\\N" else v
+    assert {cell(r[0]) and r[0][:10 if name == "months" else 99]: cell(r[1]) and float(r[1]) for r in rows(done, name)} == expected
 
 
 def test_a_rank_along_a_field_of_another_table(done):

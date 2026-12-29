@@ -9,6 +9,7 @@ import re
 import shutil
 import uuid
 from dataclasses import asdict, replace
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -23,7 +24,7 @@ from .semantic import Model, data_issues
 from .sheets import SheetConverter, condition
 from .summary import write_summary
 from .to_dax import Unsupported
-from .to_sql import ToSql
+from .to_sql import TODAY, ToSql
 
 Emit = Callable[..., None]
 STEPS = ["Find the workbook", "Read the workbook", "Read the data", "Convert the formulas",
@@ -273,6 +274,7 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
         (folder / f"{file}.dax").write_text(conv.check_query(v), encoding="utf-8")
         index.append({"id": f"sheet{len(index)}", "sheet": v.sheet, "case": case, "file": file,
                       "columns": [{"label": f.label, "measure": f.measure, "text_list": f.text_list} for f in v.fields()],
+                      "day": str(date.today()) if TODAY in v.sql else "",
                       "row_shown": any(f.kind in ("true", "total") for f in v.filters)})
         if not case:
             done[v.sheet] = len(rows)

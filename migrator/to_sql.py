@@ -7,18 +7,20 @@ gives expected numbers that do not depend on the DAX conversion in any way.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import date
 
 from . import formula as F
 from .data import quote
 from .fields import Fields
 from .to_dax import ONCE, Unsupported
 
+TODAY = "/* today */"  # marks numbers that hold for one day only
 SIMPLE = {
     "ABS": "abs({0})", "SQRT": "sqrt({0})", "SQUARE": "power({0}, 2)", "POWER": "power({0}, {1})",
     "EXP": "exp({0})", "LN": "ln({0})", "SIGN": "sign({0})", "CEILING": "ceil({0})", "FLOOR": "floor({0})",
     "INT": "trunc({0})", "FLOAT": "cast({0} as double precision)",
     "LEN": "length({0})", "UPPER": "upper({0})", "LOWER": "lower({0})", "TRIM": "trim({0})",
-    "LTRIM": "ltrim({0})", "RTRIM": "rtrim({0})", "LEFT": "left({0}, {1})", "RIGHT": "right({0}, {1})",
+    "PROPER": "initcap({0})", "LTRIM": "ltrim({0})", "RTRIM": "rtrim({0})", "LEFT": "left({0}, {1})", "RIGHT": "right({0}, {1})",
     "REPLACE": "replace({0}, {1}, {2})", "SPLIT": "split_part({0}, {1}, {2})",
     "CONTAINS": "(strpos({0}, {1}) > 0)", "FIND": "strpos({0}, {1})",
     "STARTSWITH": "(left({0}, length({1})) = {1})", "ENDSWITH": "(right({0}, length({1})) = {1})",
@@ -187,6 +189,8 @@ class ToSql:
                 return total_of(n.name, s(a[0]))
         if n.name in SIMPLE and not (n.name in ("FIND", "SPLIT", "IIF") and len(a) != SIMPLE[n.name].count("{") and n.name != "IIF"):
             return SIMPLE[n.name].format(*(s(x) for x in a))
+        if n.name == "TODAY":
+            return f"DATE '{date.today()}' {TODAY}"
         if n.name == "ROUND":
             return f"round(cast({s(a[0])} as double precision), {s(a[1]) if len(a) > 1 else 0})"
         if n.name in ("DATEPART", "DATETRUNC") and isinstance(a[0], F.Lit) and a[0].value in ("year", "quarter", "month", "day"):
