@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    FILTER(ALL('orders'[Region]), (EXACT('orders'[Region], "South"))),
+    "Sales 1", [Sum of Sales (this sheet's filter) (3)],
+    "(row shown)", [Row shown (this sheet's filter) (2)]
+)

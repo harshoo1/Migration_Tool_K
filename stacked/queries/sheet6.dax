@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'excel'[Region],
+    "Sales 1", [Sum of Sales (2)]
+)

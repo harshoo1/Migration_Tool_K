@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'text'[Code],
+    "Sales 1", [Sum of Sales]
+)

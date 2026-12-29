@@ -1,0 +1,14 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'SocDecVulnerability'[Socio-economic and demographic characteristics (2014)(k) (display) (place)],
+    'SocDecVulnerability'[Socio-economic and demographic characteristics (2014)(k) (display) (in order)],
+    'SocDecVulnerability'[typeValueComun (display)],
+    TREATAS({"Liepāja"}, 'City_param'[City_param]),
+    "Values_new 2", [Values_new (text)],
+    "(row shown)", [Row shown (this sheet's filter) (2)]
+),
+    "0 'SocDecVulnerability'[Socio-economic and demographic characteristics (2014)(k) (display) (in order)]", 'SocDecVulnerability'[Socio-economic and demographic characteristics (2014)(k) (display) (in order)],
+    "1 'SocDecVulnerability'[typeValueComun (display)]", 'SocDecVulnerability'[typeValueComun (display)],
+    "2 [Values_new 2]", [Values_new 2],
+    "3 [(row shown)]", [(row shown)]
+)

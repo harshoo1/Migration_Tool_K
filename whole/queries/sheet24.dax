@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "old 1", [Sum of old]
+)

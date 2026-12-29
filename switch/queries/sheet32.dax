@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'by'[by],
+    TREATAS({4}, 'How many'[How many]),
+    "Sales 1", [Sum of Sales],
+    "Rank of Sales 2", [Rank of Sales],
+    "(row shown)", [Row shown]
+)

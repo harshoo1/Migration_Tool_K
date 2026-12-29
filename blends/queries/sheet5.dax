@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'S'[City],
+    FILTER(ALL('S'[Kind]), (EXACT('S'[Kind], "b"))),
+    "Sales 1", [Sum of Sales],
+    "Target (P) 2", [Sum of Target from P]
+)

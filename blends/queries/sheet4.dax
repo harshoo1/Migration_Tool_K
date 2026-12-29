@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'S'[City],
+    'S'[Date (Month)],
+    "Sales 2", [Sum of Sales],
+    "Target (P) 3", [Sum of Target from P (2)]
+)

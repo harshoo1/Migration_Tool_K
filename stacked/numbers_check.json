@@ -1,0 +1,106 @@
+{
+ "sheets": [
+  {
+   "sheet": "by region",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "by file",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "by code",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "by customer",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "returns",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "by sheet",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "excel regions",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "quarters",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "shops",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "from a query",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "text",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "excel",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "pivot",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "database",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

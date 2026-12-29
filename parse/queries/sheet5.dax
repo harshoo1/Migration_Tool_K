@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[half a day later],
+    "Sales 1", [Sum of Sales]
+)

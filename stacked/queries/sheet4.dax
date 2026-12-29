@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'text'[Region],
+    "Returns 1", [Sum of Returns]
+)

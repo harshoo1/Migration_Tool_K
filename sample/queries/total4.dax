@@ -1,0 +1,6 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('percSealedSurface'),
+    "Pivot Field Values", SUM('percSealedSurface'[Pivot Field Values])
+)
+

@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'pivot'[Shop],
+    "Pivot Field Values 1", [Sum of Pivot Field Values]
+)
