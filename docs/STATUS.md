@@ -19,13 +19,13 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 3. One workbook, end to end | The Urban Audit sample: 16 of 16 sheets match | Opening it in Power BI |
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
 | 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and nested table calculations |
-| 6. Visuals | Common charts, tables, simple maps, target lines, reference lines, the order of values on charts, filters, layout | Several axes or chart types on a sheet, Gantt bars with a length, reference lines for each pane, actions, stories |
+| 6. Visuals | Common charts, tables, simple maps, target lines, bars with a line, reference lines, the order of values on charts, filters, layout | Other mixes of axes or chart types on a sheet, Gantt bars with a length, reference lines for each pane, actions, stories |
 | 7. Pilot | First run on five unseen dashboards | New unseen dashboards for the final figure, user guide |
 | 8. Power BI to Tableau | Nothing | Everything |
 
 ## Numbers check
 
-Commit `2eb7633`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `dcb84f6`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -52,6 +52,7 @@ Commit `2eb7633`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: the order of values on a chart | 10 | 0 | 1 |
 | Test: percent of total on stacked bars | 6 | 0 | 5 |
 | Test: filters by a condition or without a range | 10 | 0 | 6 |
+| Test: bars and a line on one chart | 8 | 0 | 0 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 70 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
