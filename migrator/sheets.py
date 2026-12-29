@@ -44,11 +44,17 @@ class Field:
     text_list: bool = False  # several values joined as text, so nothing and empty text look the same
     calc: tuple | None = None  # (kind, fields it runs along, fields it restarts for)
     once: tuple | None = None  # for a total of level-of-detail results: SQL of (keys, value, total)
+    place: str = ""  # the hidden column Power BI sorts this one by, if its order was set by hand
     step: tuple = ()  # for a table calculation inside another one: (the totals, SQL of each step, fields it runs along, fields it restarts for)
 
     @property
     def ref(self) -> str:
         return quote_column(self.name) if self.measure else quote_table(self.table) + quote_column(self.name)
+
+    @property
+    def every(self) -> str:
+        """DAX for all values of the field on the visual. Power BI also groups by the hidden column, so it has to be cleared too."""
+        return f"ALLSELECTED({self.ref}{', ' + quote_table(self.table) + quote_column(self.place) if self.place else ''})"
 
 
 @dataclass
@@ -348,7 +354,9 @@ class SheetConverter:
                     arms = tuple((F.Bin("=", F.Ref(i.column), F.Lit(k, "string")), F.Lit(a, "string"))
                                  for k, a in col.aliases.items())
                     sql = self.sql(F.If(arms, F.Ref(i.column)))
-                return Field(table, name, False, col.caption, col.datatype, i.column, sql, homes)
+                order = self.kept_order(i, col)
+                name, place = self.m.ordered_column(table, name, i.ds, i.column, order) if order else (name, "")
+                return Field(table, name, False, col.caption, col.datatype, i.column, sql, homes, place=place)
             name = self.m.date_column(i.ds, i.column, i.derivation)
             if i.derivation.startswith("Week") and i.derivation != "Weekday" and not self.m.wb.datasources[i.ds].week_start and SUNDAY not in self.v.notes:
                 self.v.check(SUNDAY)
@@ -357,6 +365,15 @@ class SheetConverter:
         except (Unsupported, F.FormulaError) as e:
             self.v.manual(f"Not converted: {e}.")
             return None
+
+    def kept_order(self, i: Instance, col) -> list[str] | None:
+        """An order set by hand that the model can keep, if it is the only order of the field."""
+        if col.datatype != "string" or [k for j, k, _ in self.ws.sorts if j.ds == i.ds and j.column == i.column] != ["manual-sort"]:
+            return None
+        used = [x for x in self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings] if x.ds == i.ds and not x.special]
+        if any(self.m.fields.sheet_lods(i.ds, F.Ref(x.column)) for x in used):
+            return None  # EXCLUDE clears the filter of the field itself, not of its copy
+        return next((v for j, v in self.ws.orders if j and j.ds == i.ds and j.column == i.column and j.derivation == "None"), None)
 
     def homes(self, node) -> frozenset:
         if not self.many:
@@ -617,7 +634,7 @@ class SheetConverter:
         self.one_home([base, *along, *rest])
         fmt, b = self.m.fields.column(self.ds, i.column).fmt, base.ref
         if c.kind == "PctTotal":
-            clear = ", ".join(f"ALLSELECTED({f.ref})" for f in along)
+            clear = ", ".join(f.every for f in along)
             dax = f"DIVIDE({b}, CALCULATE({b}, {clear}))"
             name, fmt = f"Percent of total {base.label}", "p0.00%"
         elif c.kind == "Rank":
@@ -629,10 +646,10 @@ class SheetConverter:
             if c.kind in ("CumTotal", "CumPct"):
                 if not adds:
                     raise Unsupported("a running total of something other than a sum or count")
-                running = f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {at} <= _last))"
+                running = f"CALCULATE({b}, FILTER({d.every}, {at} <= _last))"
                 name = f"Running total {base.label}"
                 if c.kind == "CumPct":
-                    running = f"DIVIDE({running}, CALCULATE({b}, ALLSELECTED({d.ref})))"
+                    running = f"DIVIDE({running}, CALCULATE({b}, {d.every}))"
                     name, fmt = f"Running percent of total {base.label}", "p0.00%"
                 dax = f"VAR _last = {now}\nRETURN\n    IF(NOT ISBLANK({b}), {running})"
             else:
@@ -641,7 +658,7 @@ class SheetConverter:
                 self.no_gaps(base, d, rest, nulls=c.kind != "WindowTotal")
                 table = quote_table(base.table)
                 steps = (f"VAR _now = {now}\n"
-                         f"VAR _axis = FILTER(ALLSELECTED({d.ref}), NOT ISEMPTY(CALCULATETABLE({table})))\n")
+                         f"VAR _axis = FILTER({d.every}, NOT ISEMPTY(CALCULATETABLE({table})))\n")
                 if c.kind == "WindowTotal":
                     size = c.window[1] - c.window[0] + 1
                     steps += f"VAR _window = TOPN({1 - c.window[0]}, FILTER(_axis, {at} <= _now), {at}, DESC)\n"
@@ -781,7 +798,7 @@ class SheetConverter:
         """One table calculation of a longer formula, as (DAX, SQL)."""
         self.one_home([*([f] if f else []), *along, *rest])
         table = self.m.names.table(self.ds, self.calc_home)
-        spans = [f"ALLSELECTED({d.ref})" for d in along]
+        spans = [d.every for d in along]
         cells = spans[0] if len(spans) == 1 else f"CROSSJOIN({', '.join(spans)})"
         rows = f"FILTER({cells}, NOT {self.no_rows(table, True)})"
         filled = arg is not None and self.m.fields.fills_empty(self.ds, arg)
@@ -923,7 +940,7 @@ class SheetConverter:
         """Count the values that come before this one. Empty values get no rank, as in Tableau."""
         style, direction = c.rank.split(",")
         sign = ">" if direction == "Descending" else "<"
-        rows = f"ALLSELECTED({along[0].ref})" if len(along) == 1 else f"CROSSJOIN({', '.join(f'ALLSELECTED({f.ref})' for f in along)})"
+        rows = along[0].every if len(along) == 1 else f"CROSSJOIN({', '.join(f.every for f in along)})"
 
         def before(test):
             return f"FILTER({rows}, NOT ISBLANK({b}) && {b} {test} _v)"
@@ -1790,26 +1807,11 @@ class SheetConverter:
             if by:
                 v.order = [by]
                 shown.remove(i)
-        for i in [i for i in shown if kinds[i] == ["manual-sort"] and i.derivation == "None"]:
-            if self.in_order(i):
-                shown.remove(i)
+        shown = [i for i in shown if not (kinds[i] == ["manual-sort"] and any(f.place and f.column == i.column for f in v.fields()))]
         if shown:
             v.looks.append("The values of a field have an order of their own in Tableau. They are in alphabetical order here.")
         elif any(self.m.fields.column(self.ds, d.column).sorted for d in dims) and v.order == [(d, "Ascending") for d in dims]:
             v.looks.append("A field has a default order in Tableau. Its values are in alphabetical order here.")
-
-    def in_order(self, i: Instance) -> bool:
-        """Show a copy of the field that the model keeps in the order set by hand."""
-        v = self.v
-        old = [f for f in v.fields() if not f.measure and f.column == i.column]
-        numbers = [f.name for f in v.fields() + [x.value for x in v.ref_lines if x.total] + [x.field for x in v.filters] if f.measure]
-        home = self.m.names.table_of(self.ds, i.column)
-        if len(old) != 1 or old[0].table != home or not (order := self.by_hand(old[0])) or self.m.clears_fields(numbers):
-            return False
-        new = replace(old[0], name=self.m.ordered_column(home, old[0].name, self.ds, i.column, order))
-        v.roles = {r: [new if f == old[0] else f for f in fs] for r, fs in v.roles.items()}
-        v.order = [(new if f == old[0] else f, way) for f, way in v.order]
-        return True
 
     def sort_field(self, i: Instance, d: Field, kind: str, table: bool) -> tuple[Field, str] | None:
         """What to sort by, and the direction. A number that only sorts is added to the tooltip of a chart."""
@@ -1818,20 +1820,14 @@ class SheetConverter:
             return d, "Descending" if next(x for j, _, x in self.ws.sorts if j == i) == "DESC" else "Ascending"
         try:
             total = self.by_total(d)
-            hand = self.by_hand(d) if i.derivation == "None" else None
-            if total:
-                f, way = total[0], "Descending" if total[1] else "Ascending"
-            elif hand:
-                ref = F.Ref(d.column)
-                node = F.If(tuple((F.Bin("=", ref, F.Lit(x, "string")), F.Lit(n + 1, "integer")) for n, x in enumerate(hand)), F.Lit(len(hand) + 1, "integer"))
-                f, way = None if table else self.gated(F.Call("MIN", (node,)), f"Place of {d.label}", f"Place of {d.label}", "integer"), "Ascending"
-            else:
+            if not total:
                 return None
+            f, way = total[0], "Descending" if total[1] else "Ascending"
         except (Unsupported, F.FormulaError):
             return None
         there = [x for x in v.fields() if x.measure]
-        if f is None or f.ref in [x.ref for x in there]:
-            return (f, way) if f else None
+        if f.ref in [x.ref for x in there]:
+            return f, way
         # Another number may add rows to the visual, unless it counts the same rows as the numbers there.
         if table or not there or any(x.homes != f.homes for x in there) or not (f.sql or f.once) or any(isinstance(g, OnAxis) for g in self.gates):
             return None
@@ -2139,7 +2135,14 @@ class SheetConverter:
         shown = [f.field.ref for f in v.filters if f.kind in ("true", "total")]
         if shown:
             args.append('"(row shown)", ' + (shown[0] if len(shown) == 1 else f"IF({' && '.join(f'{x} >= 1' for x in shown)}, 1)"))
-        return "EVALUATE\nSUMMARIZECOLUMNS(\n    " + ",\n    ".join(args) + "\n)\n"
+        places = [quote_table(f.table) + quote_column(f.place) for f in v.fields() if f.place]
+        if not places:
+            return "EVALUATE\nSUMMARIZECOLUMNS(\n    " + ",\n    ".join(args) + "\n)\n"
+        # Power BI groups by the hidden columns too, so the check does the same and then leaves them out.
+        names = [f.ref for f in v.fields() if not f.measure]
+        names += [quote_column(a[1:a.index('", ')]) for a in args if a.startswith('"')]
+        picked = ",\n    ".join(f"\"{n} {x.replace(chr(34), chr(34) * 2)}\", {x}" for n, x in enumerate(names))
+        return "EVALUATE\nSELECTCOLUMNS(SUMMARIZECOLUMNS(\n    " + ",\n    ".join(places + args) + f"\n),\n    {picked}\n)\n"
 
     def column_test(self, t: ToDax, node, f: VisualFilter) -> str:
         t.value_ref, t.here = f.field.ref, ""  # the shown field stands for itself

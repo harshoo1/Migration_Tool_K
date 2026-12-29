@@ -63,17 +63,12 @@ def done(tmp_path_factory):
 
 @pytest.mark.parametrize("name, field, direction", [
     ("no order", "Item", "Ascending"), ("largest first", "Sum of Sales", "Descending"), ("from the axis", "Sum of Sales", "Ascending"),
-    ("by hand", "Place of Item", "Ascending"), ("by a hidden total", "per item", "Descending"), ("backwards", "Item", "Descending"),
+    ("by hand", "Item (in order)", "Ascending"), ("by a hidden total", "per item", "Descending"), ("backwards", "Item", "Descending"),
     ("table", "Sum of Sales", "Descending"),
 ])
 def test_order(done, name, field, direction):
     ((got, way),) = done[2][name]
     assert got.startswith(field) and way == direction and not any("alphabetical" in x for x in done[1][name]["looks"])
-
-
-def test_places_of_an_order_by_hand(done):
-    head, *rows = csv.reader(open(done[0] / "checks" / "by hand.expected.csv", encoding="utf-8"))
-    assert {r[0]: float(r[head.index("Place of Item")]) for r in rows} == {"c": 1, "a": 2, "e": 3, "b": 4, "d": 5}  # d is not in the order
 
 
 @pytest.mark.parametrize("name", ["two orders", "two fields"])
@@ -93,7 +88,7 @@ def in_order(done, table_column):
 
 
 @pytest.mark.parametrize("name, places", [
-    ("table by hand", '"c", 1, "a", 2, 3)'), ("matrix by hand", '"c", 1, "a", 2, "e", 3, "b", 4, "d", 5, 6)'), ("two fields by hand", '"d", 1, "a", 2, 3)'),
+    ("by hand", '"c", 1, "a", 2, "e", 3, "b", 4, 5)'), ("table by hand", '"c", 1, "a", 2, 3)'), ("matrix by hand", '"c", 1, "a", 2, "e", 3, "b", 4, "d", 5, 6)'), ("two fields by hand", '"d", 1, "a", 2, 3)'),
 ])
 def test_an_order_by_hand_is_kept_by_the_model(done, name, places):
     assert not any("alphabetical" in x for x in done[1][name]["looks"]) and done[1][name]["status"] == "converted"
@@ -106,3 +101,9 @@ def test_an_order_by_hand_is_kept_by_the_model(done, name, places):
 def test_the_numbers_stay_with_their_values(done):
     head, *rows = csv.reader(open(done[0] / "checks" / "table by hand.expected.csv", encoding="utf-8"))
     assert {r[0]: float(r[1]) for r in rows} == {"a": 60, "b": 50, "c": 40, "d": 40, "e": 5}
+
+
+def test_the_check_groups_by_the_hidden_column_as_power_bi_does(done):
+    query = (done[0] / "checks" / "table by hand.dax").read_text(encoding="utf-8")
+    grouped, shown = query.split("\n),\n")
+    assert "SUMMARIZECOLUMNS" in grouped and "(place)" in grouped and "(place)" not in shown

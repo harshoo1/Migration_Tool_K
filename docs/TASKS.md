@@ -19,7 +19,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **23. Table calculations with their own sort order.** `<sort using=…>` inside `<table-calc>`: a row number that follows a total. 6 sheets of Northwind, none alone.
 
-**24. Orders on screen: what is left.** Charts follow an order by hand or by a total, and an order by hand of a text field works everywhere (`Model.ordered_column`). Left: an order by hand beside a calculation along the same field (14 KPI tables in 2 dashboards; the calculation must then also clear the copy and its hidden place column), numbers ordered by hand, orders by a total in tables that do not show that total or have several fields, and the default order of a field.
+**24. Orders on screen: what is left.** Charts follow an order by hand or by a total, and an order by hand of a text field works everywhere (`Model.ordered_column`). Left: numbers ordered by hand, orders by a total in tables that do not show that total or have several fields, and the default order of a field.
 
 **21. More typed table calculations.** Running and moving windows inside a formula are done. One inside another is done when all levels have the same settings. Left: levels with different settings, windows that leave out the current row, and WINDOW_MEDIAN (the data engine has no median over a window, so the expected numbers need another way). The Email Marketing flow chart uses them, but also needs polygons.
 

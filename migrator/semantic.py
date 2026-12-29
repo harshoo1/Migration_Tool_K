@@ -359,8 +359,8 @@ class Model:
             self.by_key[key] = final
         return self.by_key[key]
 
-    def ordered_column(self, table: str, shown: str, ds: str, name: str, order: list[str]) -> str:
-        """A copy of a text column that Power BI sorts by its place in an order set by hand. Values outside the order come last.
+    def ordered_column(self, table: str, shown: str, ds: str, name: str, order: list[str]) -> tuple[str, str]:
+        """A copy of a text column, and the hidden column with its place in an order set by hand. Values outside the order come last.
 
         A copy, because a column cannot be sorted by a column that is worked out from itself."""
         key = ("ordered", table, shown, tuple(order))
@@ -370,25 +370,10 @@ class Model:
             place = self.names.new_column(table, f"{shown} (place)")
             self.add_column(table, place, f"SWITCH({stored}, {arms}, {len(order) + 1})", "integer")
             self.calculated[table][-1]["isHidden"] = True
-            self.by_key[key] = self.names.new_column(table, f"{shown} (in order)")
-            self.add_column(table, self.by_key[key], quote_table(table) + quote_column(shown), "string")
+            self.by_key[key] = self.names.new_column(table, f"{shown} (in order)"), place
+            self.add_column(table, self.by_key[key][0], quote_table(table) + quote_column(shown), "string")
             self.calculated[table][-1]["sortByColumn"] = place
         return self.by_key[key]
-
-    def clears_fields(self, measures: list[str]) -> bool:
-        """True if a measure, or one it uses, clears the filter of a single field. It would miss a copy of that field."""
-        text_of = {m["name"]: "\n".join(m["expression"]) if isinstance(m["expression"], list) else m["expression"]
-                   for ms in self.measures.values() for m in ms}
-        todo, seen = list(measures), set()
-        while todo:
-            name = todo.pop()
-            if name in seen or name not in text_of:
-                continue
-            seen.add(name)
-            if "ALLSELECTED(" in text_of[name]:
-                return True
-            todo += [n.replace("]]", "]") for n in re.findall(r"\[((?:[^\]]|\]\])+)\]", text_of[name])]
-        return False
 
     # ---- output ---------------------------------------------------------------------
 
