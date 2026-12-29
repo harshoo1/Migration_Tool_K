@@ -8,7 +8,7 @@ import pytest
 
 import test_top_moving as base
 from migrator.pipeline import run
-from test_top_moving import FOUR, ITEM, TYPED, YEAR, sheet
+from test_top_moving import FOUR, ITEM, MONTH, TYPED, YEAR, only, sheet
 
 FORMULAS = {
     "mark": 's~IF SUM([Sales]) = WINDOW_MAX(SUM([Sales])) THEN "Max" ELSEIF SUM([Sales]) = WINDOW_MIN(SUM([Sales])) THEN "Min" ELSE "Other" END',
@@ -29,6 +29,18 @@ FORMULAS = {
     "filled": "WINDOW_AVG(ZN(SUM([Sales])))",
     "median": "SUM([Sales]) - WINDOW_MEDIAN(SUM([Sales]))",
     "row field": "INDEX() + [Sales]",
+    # Windows that depend on the row:
+    "middle": "RUNNING_SUM(SUM([Sales])) - SUM([Sales]) / 2",
+    "so far": "RUNNING_SUM(SUM([Sales])) / TOTAL(SUM([Sales]))",
+    "run avg": "RUNNING_AVG(SUM([Sales]))",
+    "record": 's~IF SUM([Sales]) = RUNNING_MAX(SUM([Sales])) THEN "record" ELSE "" END',
+    "low and count": "RUNNING_MIN(SUM([Sales])) * 100 + RUNNING_COUNT(SUM([Sales]))",
+    "run of ratio": "RUNNING_SUM(SUM([Sales]) / COUNT([Sales]))",
+    "against two": "SUM([Sales]) - WINDOW_AVG(SUM([Sales]), -1, 0)",
+    "around": "0 + WINDOW_SUM(SUM([Sales]), -1, 1)",
+    "still to come": "WINDOW_SUM(SUM([Sales]), 0, LAST()) - SUM([Sales])",
+    "since first": "WINDOW_SUM(SUM([Sales]), FIRST(), 0) + 0",
+    "past only": "0 + WINDOW_SUM(SUM([Sales]), -2, -1)",
     "enough": "b~[Sales] >= [Parameters].[N] * 15",
     "in unique 2": "b~RANK_UNIQUE(ZN(SUM([Sales]))) <= 2",
 }
@@ -53,6 +65,8 @@ def grid(name, title=None, direction="Rows", filters=FOUR):
 SHEETS = {
     **{n: items(n) for n in ("mark", "from average", "share", "size", "in top 2", "above", "through another", "count")},
     **{n: grid(n) for n in ("best", "latest", "place", "growth", "next")},
+    **{n: grid(n) for n in ("middle", "so far", "run avg", "record", "low and count", "run of ratio", "against two", "around", "still to come", "since first")},
+    "over months": sheet("over months", [], [MONTH], TYPED.format("Rows"), only("c"), "middle"),
     "mark in year": grid("mark", "mark in year", "Columns"),
     # An empty cell does not change a maximum, so it is allowed here.
     "best with a gap": grid("best", "best with a gap", filters=""),
@@ -65,9 +79,13 @@ SHEETS = {
     "size with a gap": grid("size", "size with a gap", filters=""),
     "filled with a gap": grid("filled", "filled with a gap", filters=""),
     "size behind, by year": behind("size", "size behind, by year", [YEAR]),
+    "past only": grid("past only"),
+    "running along text": sheet("running along text", [ITEM], calc=TYPED.format("Columns"), column="middle"),
+    "running with a gap": grid("middle", "running with a gap", filters=""),
+    "around missing months": sheet("around missing months", [], [MONTH], TYPED.format("Rows"), only("c"), "around"),
     "place with a gap": grid("place", "place with a gap", filters=""),
 }
-REFUSED = list(SHEETS)[18:]
+REFUSED = list(SHEETS)[29:]
 
 
 def book(folder: Path) -> Path:
@@ -97,6 +115,33 @@ def values(done, name, case=""):
         except ValueError:
             return v
     return {r[dims[0]] if len(dims) == 1 else tuple(r[i] for i in dims): read(r[value]) for r in rows}
+
+
+def by_year(done, name):
+    """{item: [2020, 2021, 2022]}"""
+    got = values(done, name)
+    return {i: [got[i, y] for y in ("2020", "2021", "2022")] for i in "abcd"}
+
+
+def test_windows_that_depend_on_the_row(done):
+    # Sales by year: a 10, 20, 30; b 30, 5, 15; c 10, 10, 20; d 40, 0, 0.
+    assert by_year(done, "middle") == {"a": [5, 20, 45], "b": [15, 32.5, 42.5], "c": [5, 15, 30], "d": [20, 40, 40]}
+    assert by_year(done, "so far") == {"a": [0.166667, 0.5, 1], "b": [0.6, 0.7, 1], "c": [0.25, 0.5, 1], "d": [1, 1, 1]}
+    assert by_year(done, "run avg") == {"a": [10, 15, 20], "b": [30, 17.5, 16.666667], "c": [10, 10, 13.333333], "d": [40, 20, 13.333333]}
+    assert by_year(done, "record") == {"a": ["record"] * 3, "b": ["record", "", ""], "c": ["record"] * 3, "d": ["record", "", ""]}
+    assert by_year(done, "low and count") == {"a": [1001, 1002, 1003], "b": [3001, 502, 503], "c": [1001, 1002, 1003], "d": [4001, 2, 3]}
+    assert by_year(done, "run of ratio") == {"a": [10, 30, 60], "b": [30, 35, 50], "c": [10, 20, 40], "d": [40, 40, 40]}
+    assert by_year(done, "against two") == {"a": [0, 5, 5], "b": [0, -12.5, 5], "c": [0, 0, 5], "d": [0, -20, 0]}
+    assert by_year(done, "around") == {"a": [30, 60, 50], "b": [35, 50, 20], "c": [20, 40, 30], "d": [40, 40, 0]}
+    assert by_year(done, "still to come") == {"a": [50, 30, 0], "b": [20, 15, 0], "c": [30, 20, 0], "d": [0, 0, 0]}
+    assert by_year(done, "since first") == {"a": [10, 30, 60], "b": [30, 35, 50], "c": [10, 20, 40], "d": [40, 40, 40]}
+
+
+def test_running_over_missing_months(done):
+    # Item c: January 10, February 10, May 20. The missing months do not change what came before.
+    head, *rows = csv.reader(open(done[0] / "checks" / "over months.expected.csv", encoding="utf-8"))
+    n = head.index("middle")
+    assert sorted(float(r[n]) for r in rows) == [5, 15, 30]
 
 
 def test_against_the_whole_list(done):

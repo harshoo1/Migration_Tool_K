@@ -757,13 +757,15 @@ class SheetConverter:
         cells = spans[0] if len(spans) == 1 else f"CROSSJOIN({', '.join(spans)})"
         rows = f"FILTER({cells}, NOT {self.no_rows(table, True)})"
         filled = arg is not None and self.m.fields.fills_empty(self.ds, arg)
-        ordered = kind in ("INDEX", "FIRST", "LAST", "LOOKUP")
+        ordered = kind in ("INDEX", "FIRST", "LAST", "LOOKUP") or bool(step)
         if self.gates and (rest and (filled or f is None or ordered) or ordered and along[0].kind != "string"):
             # Whether cells are missing would have to be known for every value of the parameter.
             raise Unsupported("a table calculation that counts rows, on a sheet filtered by a parameter")
         if ordered:
             self.one_order(along, rest)
-            self.no_gaps(f, along[0], rest, nulls=False)
+            # Missing dates do not change a window that goes to the ends of the list or stops at the current row.
+            window = kind.startswith("WINDOW_")
+            self.no_gaps(f, along[0], rest, nulls=window, dates=not window or any(step))
         elif kind == "SIZE" or filled:
             self.no_missing_cells(along, rest)
         if kind == "TOTAL":
@@ -773,7 +775,19 @@ class SheetConverter:
         if kind.startswith("WINDOW_"):
             fn = kind[7:]
             x = {"SUM": "SUMX", "AVG": "AVERAGEX", "MIN": "MINX", "MAX": "MAXX", "COUNT": "COUNTX"}[fn]
-            return f"{x}({rows}, {f.ref})", f"{fn.lower()}({f'cast({v} as double precision)' if fn == 'AVG' else v}) OVER ({{part}})"
+            frame = ""
+            if step:
+                now, d = self.place_of(along[0])
+                a, z = step
+                parts = [f"FILTER({rows}, {d} <= _now)" if a is None else f"TOPN({1 - a}, FILTER({rows}, {d} <= _now), {d}, DESC)"]
+                if z != 0:
+                    parts.append(f"FILTER({rows}, {d} > _now)" if z is None else f"TOPN({z}, FILTER({rows}, {d} > _now), {d}, ASC)")
+                rows = parts[0] if len(parts) == 1 else f"UNION({', '.join(parts)})"
+                start = "UNBOUNDED PRECEDING" if a is None else f"{-a} PRECEDING"
+                frame = f" {{order}} ROWS BETWEEN {start} AND {'UNBOUNDED FOLLOWING' if z is None else f'{z} FOLLOWING'}"
+            dax = f"{x}({rows}, {f.ref})"
+            return (f"(VAR _now = {now} RETURN {dax})" if step else dax,
+                    f"{fn.lower()}({f'cast({v} as double precision)' if fn == 'AVG' else v}) OVER ({{part}}{frame})")
         if kind == "SIZE":
             return f"COUNTROWS({rows})", "count(*) OVER ({part})"
         if kind == "RANK":
@@ -890,14 +904,16 @@ class SheetConverter:
         self.v.must_hold.append((f"SELECT (SELECT count(*) FROM {cells}) = {full}",
                                  "A table calculation runs over a table with missing cells, which Tableau may fill."))
 
-    def no_gaps(self, base: Field | None, d: Field, rest: list[Field], nulls: bool) -> None:
+    def no_gaps(self, base: Field | None, d: Field, rest: list[Field], nulls: bool, dates: bool = True) -> None:
         """Tableau can fill gaps in a table before it counts rows back. Refuse a sheet with gaps instead of guessing."""
         cells = self.cells(base, [d, *rest])
         self.v.must_hold.append((f"SELECT count(k0) = count(*) FROM {cells}", "A moving calculation runs over an empty date or number."))
         if rest:
             self.no_missing_cells([d], rest)
         if nulls:
-            self.v.must_hold.append((f"SELECT count(v) = count(*) FROM {cells}", "A difference is taken from an empty number."))
+            self.v.must_hold.append((f"SELECT count(v) = count(*) FROM {cells}", "A calculation that goes from row to row reads an empty number."))
+        if not dates:
+            return
         how = next((i.derivation for i in self.runs_along_shown(d)), "None")
         months = "extract(year from k0) * 12 + extract(month from k0)"
         step = {"Year": "k0", "Quarter": "k0", "Month": "k0", "Day": "k0", "Year-Trunc": "extract(year from k0)",

@@ -356,9 +356,9 @@ def typed_calc(c, tree) -> tuple | None:
         name, args = tree.name, tree.args
         if name in RANKS and args:
             return replace(c, kind="Rank", rank=rank_style(tree)), args[0]
-        if name == "RUNNING_SUM" and len(args) == 1:
+        if name == "RUNNING_SUM" and len(args) == 1 and isinstance(args[0], F.Call) and args[0].name in ("SUM", "COUNT"):
             return replace(c, kind="CumTotal"), args[0]
-        if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX") and len(args) == 3 and not isinstance(args[1], F.Call):
+        if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX") and len(args) == 3 and not any(isinstance(a, F.Call) for a in args[1:]):
             a, z = whole_number(args[1]), whole_number(args[2])
             if a <= 0 <= z:
                 return replace(c, kind="WindowTotal", fn=name[7:].title(), window=(a, z)), args[0]
@@ -366,7 +366,10 @@ def typed_calc(c, tree) -> tuple | None:
 
 
 def typed_part(call) -> tuple:
-    """A table calculation inside a longer formula: (what it does, the number it works on, how many rows away)."""
+    """A table calculation inside a longer formula: (what it does, the number it works on, how many rows away).
+
+    For a window that is not the whole list, the last part is (first row, last row), with None for the end of the list.
+    """
     name, args = call.name, call.args
     if name in ("INDEX", "SIZE", "FIRST", "LAST") and not args:
         return name, None, 0
@@ -378,6 +381,13 @@ def typed_part(call) -> tuple:
     if name == "TOTAL" and len(args) == 1:
         return name, args[0], 0
     if name in ("WINDOW_SUM", "WINDOW_AVG", "WINDOW_MIN", "WINDOW_MAX", "WINDOW_COUNT"):
-        if len(args) == 1 or args[1:] == (F.Call("FIRST", ()), F.Call("LAST", ())):
+        if len(args) == 1:
             return name, args[0], 0
+        if len(args) == 3:
+            a = None if args[1] == F.Call("FIRST", ()) else whole_number(args[1])
+            z = None if args[2] == F.Call("LAST", ()) else whole_number(args[2])
+            if (a or 0) <= 0 <= (z or 0):
+                return name, args[0], 0 if a is z is None else (a, z)
+    if name in ("RUNNING_SUM", "RUNNING_AVG", "RUNNING_MIN", "RUNNING_MAX", "RUNNING_COUNT") and len(args) == 1:
+        return "WINDOW_" + name[8:], args[0], (None, 0)
     raise F.FormulaError(f"{name} is used in a way that has no rule yet")
