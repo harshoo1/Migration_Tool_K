@@ -1790,10 +1790,26 @@ class SheetConverter:
             if by:
                 v.order = [by]
                 shown.remove(i)
+        for i in [i for i in shown if kinds[i] == ["manual-sort"] and i.derivation == "None"]:
+            if self.in_order(i):
+                shown.remove(i)
         if shown:
             v.looks.append("The values of a field have an order of their own in Tableau. They are in alphabetical order here.")
         elif any(self.m.fields.column(self.ds, d.column).sorted for d in dims) and v.order == [(d, "Ascending") for d in dims]:
             v.looks.append("A field has a default order in Tableau. Its values are in alphabetical order here.")
+
+    def in_order(self, i: Instance) -> bool:
+        """Show a copy of the field that the model keeps in the order set by hand."""
+        v = self.v
+        old = [f for f in v.fields() if not f.measure and f.column == i.column]
+        numbers = [f.name for f in v.fields() + [x.value for x in v.ref_lines if x.total] + [x.field for x in v.filters] if f.measure]
+        home = self.m.names.table_of(self.ds, i.column)
+        if len(old) != 1 or old[0].table != home or not (order := self.by_hand(old[0])) or self.m.clears_fields(numbers):
+            return False
+        new = replace(old[0], name=self.m.ordered_column(home, old[0].name, self.ds, i.column, order))
+        v.roles = {r: [new if f == old[0] else f for f in fs] for r, fs in v.roles.items()}
+        v.order = [(new if f == old[0] else f, way) for f, way in v.order]
+        return True
 
     def sort_field(self, i: Instance, d: Field, kind: str, table: bool) -> tuple[Field, str] | None:
         """What to sort by, and the direction. A number that only sorts is added to the tooltip of a chart."""
