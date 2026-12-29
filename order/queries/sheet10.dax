@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    FILTER(ALL('D'[Item]), (((NOT ISBLANK('D'[Item]) && NOT EXACT('D'[Item], "a"))) || ISBLANK('D'[Item]))),
+    "Sales 1", [Sum of Sales]
+)

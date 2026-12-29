@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    FILTER(ALL('people'[Boss]), (EXACT('people'[Boss], "Joe"))),
+    "pay 1", [pay (2)]
+)
