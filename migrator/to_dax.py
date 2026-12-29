@@ -44,6 +44,7 @@ def text(value: str) -> str:
 
 
 SUNDAY = "The workbook does not say on which day its weeks start. Sunday is assumed, as in the United States."
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 COMPARE = {"=": "==", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 OPPOSITE = {"=": "!=", "!=": "=", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
 PARTS = {"year": "YEAR({0})", "quarter": "QUARTER({0})", "month": "MONTH({0})", "day": "DAY({0})",
@@ -420,14 +421,20 @@ class ToDax:
         if not (isinstance(args[0], F.Lit) and args[0].type == "string"):
             raise Unsupported("DATEPARSE with a changing format")
         fmt = args[0].value
+        if fmt in ("MMM", "MMMM"):  # a month alone is in the year 1900, as in Tableau's data engine
+            months = ", ".join(f'"{m}", {n}, "{m[:3]}", {n}' if m != "May" else f'"May", {n}' for n, m in enumerate(MONTHS, 1))
+            return self.guarded(args[1:2], f"(VAR _m = SWITCH(TRIM({{0}}), {months}) RETURN IF(ISBLANK(_m), BLANK(), DATE(1900, _m, 1)))", agg)
         at = {k: fmt.find(k) + 1 for k in ("yyyy", "MM", "dd")}
         rest = fmt.replace("yyyy", "").replace("MM", "").replace("dd", "")
-        if not at["yyyy"] or any(c.isalpha() for c in rest) or fmt.count("M") not in (0, 2) or fmt.count("d") not in (0, 2):
+        if not at["yyyy"] or set(rest) - set(" -/._,") or fmt.count("M") not in (0, 2) or fmt.count("d") not in (0, 2):
             raise Unsupported(f"DATEPARSE with the format {fmt}")
         y = f"VALUE(MID({{0}}, {at['yyyy']}, 4))"
         m = f"VALUE(MID({{0}}, {at['MM']}, 2))" if at["MM"] else "1"
         d = f"VALUE(MID({{0}}, {at['dd']}, 2))" if at["dd"] else "1"
-        return self.guarded(args[1:2], f"IFERROR(DATE({y}, {m}, {d}), BLANK())", agg)
+        if fmt != "yyyy":
+            self.note(f"Text that is not written exactly like {fmt} becomes an empty date. Tableau also reads 5 for 05.")
+        # DATE turns month 13 into January, so the date must read the same as the text.
+        return self.guarded(args[1:2], f"IFERROR((VAR _d = DATE({y}, {m}, {d}) RETURN IF(FORMAT(_d, {text(fmt)}, \"en-US\") = TRIM({{0}}), _d)), BLANK())", agg)
 
     # ---- aggregates -----------------------------------------------------------
 

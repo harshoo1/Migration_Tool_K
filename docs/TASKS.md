@@ -36,8 +36,6 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group D: formulas (`to_dax.py`, `to_sql.py`)
 
-**10. DATEPARSE with month names.** 6 sheets, all alone. Format `MMMM`.
-
 **11. Parameter that switches the category.** 5 sheets. A formula such as "if the parameter is Region then [Region] else [Segment]", used as a heading. Power BI has field parameters for this; the row context rules in `docs/DESIGN.md` explain why a column cannot do it.
 
 **12. Small ones.** PROPER, DATETRUNC with a changing part, and simple fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.

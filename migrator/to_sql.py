@@ -150,7 +150,9 @@ class ToSql:
             count = {"year": "extract(year from {0})", "quarter": "(extract(year from {0}) * 4 + extract(quarter from {0}))",
                      "month": "(extract(year from {0}) * 12 + extract(month from {0}))"}[a[0].value]
             return f"({count.format(y)} - {count.format(x)})"
+        form = {"month": "FMMonth", "weekday": "FMDay", "year": "YYYY", "day": "FMDD"}.get(a[0].value) if n.name == "DATENAME" and isinstance(a[0], F.Lit) else None
+        if form:
+            return f"to_char(cast({s(a[1])} as timestamp), '{form}')"
         if n.name == "DATEPARSE" and isinstance(a[0], F.Lit):
-            fmt = a[0].value.replace("yyyy", "YYYY").replace("dd", "DD")
-            return f"to_timestamp({s(a[1])}, {self.text(fmt)})"
+            return f"tableau.dateparse({self.text(a[0].value)}, {s(a[1])})"  # Tableau's own function
         raise Unsupported(f"no expected value for {n.name} yet")
