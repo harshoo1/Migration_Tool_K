@@ -552,7 +552,7 @@ class ToDax:
         column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.in_place(arg.name)
         rows = table
         by_sheet = self.f.sheet_lods(self.ds, arg)
-        if by_sheet and name not in ONCE | {"MIN", "MAX"}:
+        if by_sheet and name not in ONCE | {"MIN", "MAX", "ATTR"}:
             raise Unsupported(f"{name} of an INCLUDE or EXCLUDE formula")
         if any(self.f.node_uses_param(self.ds, d) for n in by_sheet for d in n.dims):
             raise Unsupported("a level-of-detail expression grouped by a formula that reads a parameter")
@@ -568,8 +568,8 @@ class ToDax:
             inner = self.row(arg)
             self.on_mark = before
         if name == "ATTR":
-            lo = f"MIN({inner})" if column else f"MINX({table}, {inner})"
-            hi = f"MAX({inner})" if column else f"MAXX({table}, {inner})"
+            lo = f"MIN({inner})" if column else f"MINX({rows}, {inner})"
+            hi = f"MAX({inner})" if column else f"MAXX({rows}, {inner})"
             many = '"*"' if self.type(arg) == "string" else "BLANK()"
             return f"(VAR _lo = {lo} VAR _hi = {hi} RETURN IF(_lo = _hi, _lo, {many}))"
         if name == "COUNTD":
