@@ -415,6 +415,7 @@ class _Reader:
             folded=any(e.get("fold") == "true" for e in t.iter("encoding")))
         sheet.has_map = t.find("view/mapsources/mapsource") is not None
         sheet.names = {i: n for (_, n), i in known.items()}
+        sheet.defined = {f"[{ds}].[{n}]": i for (ds, n), i in known.items()}
         sheet.same_scale = any(e.get("attr") == "space" and e.get("synchronized") == "true" for e in t.iter("encoding"))
         axes = [p for p in t.findall("panes/pane") if p.get("x-axis-name") or p.get("y-axis-name")]
         for p in axes:

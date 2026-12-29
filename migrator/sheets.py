@@ -1306,6 +1306,8 @@ class SheetConverter:
         return [x for x in out if x]
 
     def lookup(self, ds: str, name: str) -> Instance | None:
+        if f"[{ds}].[{name}]" in self.ws.defined:
+            return self.ws.defined[f"[{ds}].[{name}]"]
         prefix, name = (ROWS_OF, name[len(ROWS_OF):]) if name.startswith(ROWS_OF) else ("", name)
         m = re.match(r"^([a-z]+):(.*):([a-z]+)$", name)
         if not m:

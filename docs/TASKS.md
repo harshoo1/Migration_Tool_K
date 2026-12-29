@@ -45,7 +45,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **29. Several related tables: what is left.** Tables whose key repeats on both sides (6 sheets of Northwind, the Jump Plots) and rows without a match. Find a Tableau screen that shows which rows Tableau keeps before writing a rule. Expected numbers for a table calculation beside a total of FIXED results are missing too (`d1.Products` of Global Software).
 
-**12. Small ones.** DATETRUNC with a changing part (2 sheets of Merchandise), and more fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
+**12. Small ones.** More fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
 
 **18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Filters on the source by week are refused too, and so are weeks that start on a day other than Sunday or Monday.
 

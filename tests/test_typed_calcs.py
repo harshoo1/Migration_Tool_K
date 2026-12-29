@@ -8,7 +8,7 @@ import pytest
 
 import test_top_moving as base
 from migrator.pipeline import run
-from test_top_moving import FOUR, ITEM, MONTH, TYPED, YEAR, only, sheet
+from test_top_moving import FOUR, ITEM, MONTH, SUM, TYPED, YEAR, only, sheet
 
 FORMULAS = {
     "mark": 's~IF SUM([Sales]) = WINDOW_MAX(SUM([Sales])) THEN "Max" ELSEIF SUM([Sales]) = WINDOW_MIN(SUM([Sales])) THEN "Min" ELSE "Other" END',
@@ -62,7 +62,16 @@ def grid(name, title=None, direction="Rows", filters=FOUR):
     return sheet(title or name, [ITEM], [YEAR], TYPED.format(direction), filters, name)
 
 
+def side_by_side(name, field, down=()):
+    """Several numbers beside each other, one of them a table calculation: Tableau's Measure Names and Measure Values."""
+    chosen = "".join(f"<groupfilter function='member' level='[:Measure Names]' member='&quot;[d].[{n}]&quot;'/>" for n in (SUM, "tc"))
+    only_these = f"<filter class='categorical' column='[d].[:Measure Names]'><groupfilter function='union'>{chosen}</groupfilter></filter>"
+    x = sheet(name, [ITEM], [":Measure Names"], TYPED.format("Columns"), only_these, field)
+    return x.replace(f"<text column='[d].[{SUM}]'/><text column='[d].[tc]'/>", "<text column='[d].[Multiple Values]'/>")
+
+
 SHEETS = {
+    "side by side": side_by_side("side by side", "share"), "side by side, by name": side_by_side("side by side, by name", "middle"),
     **{n: items(n) for n in ("mark", "from average", "share", "size", "in top 2", "above", "through another", "count")},
     **{n: grid(n) for n in ("best", "latest", "place", "growth", "next")},
     **{n: grid(n) for n in ("middle", "so far", "run avg", "record", "low and count", "run of ratio", "against two", "around", "still to come", "since first")},
@@ -85,7 +94,7 @@ SHEETS = {
     "around missing months": sheet("around missing months", [], [MONTH], TYPED.format("Rows"), only("c"), "around"),
     "place with a gap": grid("place", "place with a gap", filters=""),
 }
-REFUSED = list(SHEETS)[31:]
+REFUSED = list(SHEETS)[33:]
 
 
 def book(folder: Path) -> Path:
@@ -135,6 +144,15 @@ def test_windows_that_depend_on_the_row(done):
     assert by_year(done, "around") == {"a": [30, 60, 50], "b": [35, 50, 20], "c": [20, 40, 30], "d": [40, 40, 0]}
     assert by_year(done, "still to come") == {"a": [50, 30, 0], "b": [20, 15, 0], "c": [30, 20, 0], "d": [0, 0, 0]}
     assert by_year(done, "since first") == {"a": [10, 30, 60], "b": [30, 35, 50], "c": [10, 20, 40], "d": [40, 40, 40]}
+
+
+def test_a_calculation_among_several_numbers(done):
+    def table(name):
+        assert done[1][name]["status"] == "converted", done[1][name]
+        _, *rows = csv.reader(open(done[0] / "checks" / f"{name}.expected.csv", encoding="utf-8"))
+        return {r[0]: [round(float(x), 6) for x in r[1:]] for r in rows}
+    assert table("side by side") == {k: [v, round(v / 195, 6)] for k, v in {"a": 60, "b": 50, "c": 40, "d": 40, "e": 5}.items()}
+    assert table("side by side, by name") == {"a": [60, 30], "b": [50, 85], "c": [40, 130], "d": [40, 170], "e": [5, 192.5]}
 
 
 def test_along_names(done):

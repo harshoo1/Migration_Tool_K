@@ -177,6 +177,7 @@ class Worksheet:
     colors: dict[str, dict[str, str]] = field(default_factory=dict)
     gradient: dict | None = None
     has_map: bool = False  # Tableau draws a map behind the marks
+    defined: dict[str, Instance] = field(default_factory=dict)  # [data source].[Tableau's name] -> the field, with its table calculation
     names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
     axis_marks: list[tuple[Instance, str]] = field(default_factory=list)  # (the number on an axis, its kind of mark), for sheets with several
     uneven: set[Instance] = field(default_factory=set)  # fields on the marks of some axes, but not of all

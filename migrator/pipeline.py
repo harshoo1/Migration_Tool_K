@@ -100,7 +100,7 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
     twb, root = package.unpack(book, work)
     wb = workbook.read(twb, root, name)
     emit(message=f"Found data sources: {len(wb.datasources)}, sheets: {len(wb.worksheets)}, dashboards: {len(wb.dashboards)}")
-    dump(work / "workbook.json", {**asdict(replace(wb, worksheets=[replace(w, names={}) for w in wb.worksheets])), "root": str(root)})
+    dump(work / "workbook.json", {**asdict(replace(wb, worksheets=[replace(w, names={}, defined={}) for w in wb.worksheets])), "root": str(root)})
 
     step(2, "Opening Tableau's data files")
     tables: dict = {}

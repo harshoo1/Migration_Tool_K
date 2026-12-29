@@ -44,7 +44,7 @@ class Fields:
         if not col.is_calc:
             return None
         if col.calc_class == "tableau":
-            return F.parse(col.formula or "")
+            return self.chosen_parts(F.parse(col.formula or ""))
         if col.calc_class == "categorical-bin":
             src = F.Ref(col.group_source)
             return F.If(tuple(
@@ -59,6 +59,18 @@ class Fields:
             step = F.Call("FLOOR", (F.Bin("/", F.Bin("-", x, peg), size),))
             return F.Bin("+", F.Bin("*", step, size), peg)
         raise F.FormulaError(f"'{col.calc_class}' fields are not supported yet")
+
+    def chosen_parts(self, node):
+        """Write DATETRUNC([a parameter], day) as one branch for each date part the reader can choose. The same for the other date functions."""
+        node = F.rebuild(node, self.chosen_parts)
+        if not (isinstance(node, F.Call) and node.name in ("DATEPART", "DATETRUNC", "DATENAME", "DATEADD", "DATEDIFF")
+                and node.args and isinstance(node.args[0], F.Ref) and self.is_param(node.args[0])):
+            return node
+        p = self.wb.parameters.get(node.args[0].name)
+        if p is None or p.datatype != "string" or p.domain != "list" or not p.members or any(m.lower() not in DATE_WORDS for m in p.members):
+            return node  # refused later: the date part could be anything
+        return F.If(tuple((F.Bin("=", node.args[0], F.Lit(m, "string")), F.Call(node.name, (F.Lit(m.lower(), "string"), *node.args[1:])))
+                          for m in p.members), None)
 
     def _tables_of(self, ds: str, name: str) -> frozenset[str]:
         t = self.tree(ds, name)
@@ -339,6 +351,7 @@ def whole_number(n) -> int:
     raise F.FormulaError("a table calculation whose window is not made of plain numbers")
 
 
+DATE_WORDS = ("year", "quarter", "month", "week", "day", "weekday", "hour", "minute", "second")
 RANKS = {"RANK": "Competition", "RANK_DENSE": "Dense", "RANK_MODIFIED": "ModifiedCompetition", "RANK_UNIQUE": "Unique"}
 
 
