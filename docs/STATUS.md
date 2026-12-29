@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `eae779f`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `bedd03c`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -36,14 +36,14 @@ Commit `eae779f`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: top N, bottom N, rank, moving | 22 | 0 | 10 |
 | Test: whole-sheet formulas, totals, FIXED | 30 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
-| Test: table calculations inside formulas | 31 | 0 | 11 |
+| Test: table calculations inside formulas | 33 | 0 | 11 |
 | Test: filters on table calculations | 11 | 0 | 3 |
 | Test: target lines and colours | 8 | 0 | 5 |
 | Test: weeks | 8 | 0 | 4 |
 | Test: order by hand, by a total or by name, Pareto, hidden values, context filters | 31 | 0 | 11 |
 | Test: dates from text, days added to a time | 7 | 0 | 2 |
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
-| Test: categories that a parameter switches | 11 | 0 | 0 |
+| Test: categories and date parts that a parameter switches | 13 | 0 | 1 |
 | Test: totals that mix FIXED results with other values | 17 | 0 | 2 |
 | Test: formulas over several related tables | 24 | 0 | 2 |
 | Test: relative date filters | 14 | 0 | 4 |
