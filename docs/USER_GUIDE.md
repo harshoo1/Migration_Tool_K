@@ -9,7 +9,7 @@ How to convert a Tableau dashboard and what to check afterwards.
 1. Start the tool: `./start.sh` on Linux or macOS, double-click `start.bat` on Windows. It needs Python 3.11 or newer. The first start installs what it needs.
 2. **Tableau dashboard:** choose a `.twbx` or `.twb` file, a folder with several, or paste a Tableau Public link.
    A `.twbx` is best, because it holds the data. For a `.twb`, keep its data files next to it.
-3. **Save results in:** choose a folder. Each run gets a new folder there, and nothing is overwritten.
+3. **Save results in:** choose a folder. On Windows take a short one, such as `C:\pbi`: the results have long paths, and Windows allows 260 characters. Each run gets a new folder there, and nothing is overwritten.
 4. Press **Convert to Power BI** and follow the steps on the screen.
 
 The option **Use Claude Code for formulas no rule covers** works only if Claude Code is installed. It sends the formula, and the names of all fields and parameters of that data source, to Claude. It does not send the rows of your data. Check such formulas yourself: they are marked "Written by Claude, review".
