@@ -18,14 +18,14 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 2. Test bench | Expected numbers, comparison on Microsoft Analysis Services at every push | Reference exports from Tableau itself |
 | 3. One workbook, end to end | The Urban Audit sample: 16 of 16 sheets match | Opening it in Power BI |
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
-| 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and nested table calculations |
+| 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and one table calculation inside another |
 | 6. Visuals | Common charts, tables, simple maps, target lines, bars with a line, reference lines, the order of values on charts, filters, layout | Other mixes of axes or chart types on a sheet, Gantt bars with a length, reference lines for each pane, actions, stories |
 | 7. Pilot | First run on five unseen dashboards | New unseen dashboards for the final figure, user guide |
 | 8. Power BI to Tableau | Nothing | Everything |
 
 ## Numbers check
 
-Commit `dcb84f6`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `e2843df`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Commit `dcb84f6`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: top N, bottom N, rank, moving | 21 | 0 | 11 |
 | Test: whole-sheet formulas, totals, FIXED | 30 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
-| Test: table calculations inside formulas | 18 | 0 | 9 |
+| Test: table calculations inside formulas | 29 | 0 | 13 |
 | Test: filters on table calculations | 10 | 0 | 4 |
 | Test: target lines and colours | 8 | 0 | 5 |
 | Test: weeks | 8 | 0 | 4 |
