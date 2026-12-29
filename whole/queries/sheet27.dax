@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    FILTER(ALL('orders'[Date (Month)]), (('orders'[Date (Month)] == DATE(2023, 1, 1)) || ('orders'[Date (Month)] == DATE(2024, 2, 1)))),
+    "Sales 1", [Sum of Sales (2)]
+)

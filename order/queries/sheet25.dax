@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    FILTER(ALL('D'[before last]), (('D'[before last] == TRUE()))),
+    "Sales 1", [Sum of Sales]
+)

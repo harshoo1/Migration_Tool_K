@@ -1,0 +1,11 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'D'[Item (place)],
+    'D'[Item (in order)],
+    "Sales 1", [Sum of Sales],
+    "Running percent of total Sales 2", [Running percent of total Sales (2)]
+),
+    "0 'D'[Item (in order)]", 'D'[Item (in order)],
+    "1 [Sales 1]", [Sales 1],
+    "2 [Running percent of total Sales 2]", [Running percent of total Sales 2]
+)

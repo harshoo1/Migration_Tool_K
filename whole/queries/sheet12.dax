@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    FILTER(ALL('orders'[Place of Cust by SUM(Sales)]), ((NOT ISBLANK('orders'[Place of Cust by SUM(Sales)]) && 'orders'[Place of Cust by SUM(Sales)] >= 1) && (NOT ISBLANK('orders'[Place of Cust by SUM(Sales)]) && 'orders'[Place of Cust by SUM(Sales)] <= 1))),
+    "Sales 1", [Sum of Sales (2)]
+)

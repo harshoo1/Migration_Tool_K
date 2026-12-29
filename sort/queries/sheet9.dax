@@ -1,0 +1,11 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'D'[Item (place) (4)],
+    'D'[Year],
+    'D'[Item (in order) (4)],
+    "Sales 2", [Sum of Sales]
+),
+    "0 'D'[Year]", 'D'[Year],
+    "1 'D'[Item (in order) (4)]", 'D'[Item (in order) (4)],
+    "2 [Sales 2]", [Sales 2]
+)

@@ -1,0 +1,14 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'PercLandUsesUMZ'[typeLandUses (display) (place)],
+    'PercLandUsesUMZ'[typePeriod (display) (place)],
+    'PercLandUsesUMZ'[typeLandUses (display) (in order)],
+    'PercLandUsesUMZ'[typePeriod (display) (in order)],
+    TREATAS({"'s-Gravenhage"}, 'City_param'[City_param]),
+    FILTER(ALL('PercLandUsesUMZ'[typePeriod]), (EXACT('PercLandUsesUMZ'[typePeriod], "Baseline") || EXACT('PercLandUsesUMZ'[typePeriod], "Future"))),
+    "Pivot Field Values 1", [Sum of Pivot Field Values (this sheet's filter)]
+),
+    "0 'PercLandUsesUMZ'[typeLandUses (display) (in order)]", 'PercLandUsesUMZ'[typeLandUses (display) (in order)],
+    "1 'PercLandUsesUMZ'[typePeriod (display) (in order)]", 'PercLandUsesUMZ'[typePeriod (display) (in order)],
+    "2 [Pivot Field Values 1]", [Pivot Field Values 1]
+)
