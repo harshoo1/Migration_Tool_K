@@ -399,8 +399,9 @@ class _Reader:
                 if inst and (e.tag, inst) not in encodings:
                     encodings.append((e.tag, inst))
             for r in p.findall("reference-line"):
-                if dict(r.attrib) not in refs:
-                    refs.append(dict(r.attrib))
+                line = {**r.attrib, "parts": str(len(r))} if len(r) else dict(r.attrib)  # parts: a band or a distribution
+                if line not in refs:
+                    refs.append(line)
         title = w.find("layout-options/title")
         sheet = Worksheet(
             name, sources, self.shelf(t.findtext("rows"), known), self.shelf(t.findtext("cols"), known),

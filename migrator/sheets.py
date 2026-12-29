@@ -87,6 +87,26 @@ class TopSet:
 
 
 @dataclass
+class RefLine:
+    """A straight line across a chart, at a fixed number or at a total of the numbers shown."""
+
+    upright: bool  # it crosses the horizontal axis
+    value: object  # a number, or the Field of a measure
+    label: str
+    show: str = ""  # what is written beside it: Name, Value or ValueAndName
+    total: str = ""  # how it is worked out from the marks
+    of: Field | None = None
+    sql: str | None = None
+
+
+# How Tableau totals the marks for a reference line: its DAX and its SQL.
+LINES = {"average": ("AVERAGEX", "avg(cast({} as double precision))"), "min": ("MINX", "min({})"), "max": ("MAXX", "max({})"),
+         "sum": ("SUMX", "sum({})"), "median": ("MEDIANX", "percentile_cont(0.5) within group (order by {})")}
+LINE_PARTS = {"axis-column", "value-column", "formula", "scope", "value", "label", "label-type", "id", "z-order", "tooltip-type",
+              "enable-instant-analytics", "probability"}
+
+
+@dataclass
 class Visual:
     sheet: str
     type: str
@@ -101,7 +121,7 @@ class Visual:
     markers: bool = False
     hide_line: bool = False
     hide_category: bool = False
-    ref_lines: list[dict] = field(default_factory=list)
+    ref_lines: list[RefLine] = field(default_factory=list)
     colors: dict[str, str] = field(default_factory=dict)
     gradient: Field | None = None
     gradient_reversed: bool = False
@@ -179,7 +199,11 @@ class SheetConverter:
         self.across_tables()
         if self.joins and self.gates:
             v.manual("It blends data sources and is filtered by a parameter.")
+        self.lines()
         self.expected()
+        for x in v.ref_lines:  # each line is compared as well, as a number of its own
+            if x.total and v.sql:
+                x.sql = f"SELECT {x.sql.format(f'c{v.fields().index(x.of)}')} FROM ({v.sql}) AS marks"
         self.after_context()
         return v
 
@@ -1420,9 +1444,6 @@ class SheetConverter:
         if any(self.is_measure(i) for i in enc.get("text", [])):
             self.add("Tooltips", *[i for i in enc["text"] if self.is_measure(i)])
             v.looks.append("The number written beside the dot is in the tooltip instead.")
-        v.ref_lines = [r for r in self.ws.ref_lines if r.get("formula") == "constant"]
-        if len(v.ref_lines) < len(self.ws.ref_lines):
-            v.check("Reference lines worked out from data (such as an average) are not converted yet.")
 
     def one_label(self, fields: list[Field], join: str = " | ", category: str | None = None) -> list[Field]:
         """A dot can carry one label in Power BI, so join several into one."""
@@ -1548,8 +1569,60 @@ class SheetConverter:
             v.colors = {shown.get(k, k): c for k, c in self.ws.colors.get(series[0].column, {}).items()}
         if other:
             self.add("Rows", *other)
-        if self.ws.ref_lines:
-            v.check("Reference lines on this chart are not converted yet.")
+
+    def lines(self) -> None:
+        """Reference lines. A line that cannot be right is left out and named: the chart itself is not wrong without it."""
+        v = self.v
+        if v.status == "manual":
+            return
+        for r in self.ws.ref_lines:
+            try:
+                v.ref_lines.append(self.line(r))
+            except Unsupported as e:
+                v.check(f"A reference line is missing: {e}.")
+
+    def line(self, r: dict) -> RefLine:
+        v, how = self.v, r.get("formula", "")
+        if set(r) - LINE_PARTS:
+            raise Unsupported("it is a band, a distribution or has an option there is no rule for")
+        shown = {n: i for i, n in self.ws.names.items()}
+        axis = shown.get(bare("[" + r.get("axis-column", "").rsplit("].[", 1)[-1]))
+        if axis is None or not self.is_measure(axis):
+            raise Unsupported("it does not stand on the axis of a number")
+        f = self.field(axis)
+        roles = {"scatterChart": ("X", "Y")}.get(v.type, ("Y",) if v.type.endswith(("BarChart", "barChart", "ColumnChart", "columnChart", "lineChart", "AreaChart")) else ())
+        role = next((x for x in roles if f.ref in [g.ref for g in v.roles.get(x, [])]), None)
+        if role is None or v.type.startswith("hundred"):
+            raise Unsupported("this chart has no axis for it")
+        upright = role == "X" or v.type in ("barChart", "clusteredBarChart")
+        label = r.get("label") or ""
+        text = re.sub(r"\s*<[^>]*>\s*", " ", label).strip(" :=") or f.label
+        kind = r.get("label-type", "none")
+        show = {"none": "", "automatic": "Value", "custom": "ValueAndName" if "<Value>" in label else "Name"}.get(kind, "Name")
+        if how == "constant":
+            try:
+                return RefLine(upright, float(r["value"]), text, show)
+            except (KeyError, ValueError):
+                raise Unsupported("its value is not a number")
+        text = text if label else f"{how.capitalize()} {f.label}"
+        if how not in LINES:
+            raise Unsupported(f"there is no rule for '{how}'")
+        if r.get("value-column") != r.get("axis-column"):
+            raise Unsupported("it is worked out from another number than the one on its axis")
+        dims = [d for d in v.fields() if not d.measure]
+        panes = len(v.roles.get("Category", [])) > 1 or v.roles.get("Rows")
+        if r.get("scope") != "per-table" and (r.get("scope") != "per-pane" or panes):
+            raise Unsupported("Tableau draws one for each part of the chart, and Power BI only one for all")
+        if f.calc or self.calc_keeps or self.keeps or self.joins:
+            raise Unsupported("it is worked out from a table calculation, a blend or a sheet filtered by a total")
+        if any(isinstance(g, OnAxis) for g in self.gates) or any(d.table != f.table for d in dims):
+            raise Unsupported("its marks are split by a field of another table")
+        rows = f"SUMMARIZE({quote_table(f.table)}, {', '.join(d.ref for d in dims)})" if dims else "{1}"
+        dax, sql = LINES[how]
+        key = ("line", self.ds, how, f.ref, tuple(d.ref for d in dims))
+        if key not in self.m.by_key:
+            self.m.add_measure(self.ds, key, f"{how.capitalize()} line of {f.name}", f"{dax}({rows}, {f.ref})", self.m.formats.get(f.name), f.table)
+        return RefLine(upright, Field(f.table, self.m.by_key[key], True, text, "real"), text, show, how, f, sql)
 
     def tooltips(self, enc) -> None:
         if self.v.type in ("tableEx", "pivotTable"):

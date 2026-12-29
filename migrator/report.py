@@ -195,10 +195,13 @@ class Report:
             objects["bubbleLayer"] = [{"properties": {"show": yes(not v.filled)}}]
             objects["commonDataOptions"] = [{"properties": {"showZeros": yes(), "showNegatives": yes()}}]
         if v.ref_lines:
-            objects["xAxisReferenceLine"] = [{
-                "properties": {"show": yes(), "displayName": lit(s(r.get("label") or "Line")),
-                               "value": lit(f"{float(r['value'])!r}D"), "lineColor": color("#666666")},
-                "selector": {"id": str(n + 1)}} for n, r in enumerate(v.ref_lines)]
+            for n, x in enumerate(v.ref_lines):
+                value = {"expr": field_expr(x.value)} if x.total else lit(f"{x.value!r}D")
+                look = {"show": yes(), "displayName": lit(s(x.label)), "value": value, "lineColor": color("#666666")}
+                if x.show:
+                    look |= {"dataLabelShow": yes(), "dataLabelText": lit(s(x.show))}
+                objects.setdefault("xAxisReferenceLine" if x.upright else "y1AxisReferenceLine", []).append(
+                    {"properties": look, "selector": {"id": str(n + 1)}})
         points = []
         for f in v.roles.get("Series", [])[:1]:
             for value, hex_ in v.colors.items():

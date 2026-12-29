@@ -39,7 +39,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **8. Marks split by a field that is not on an axis.** 10 sheets in 4 dashboards, none alone. Tableau draws one mark for each value of a field on Detail. Fields with one value for the whole sheet are already recognized (`Fields.one_value`).
 
-**9. Reference lines worked out from data.** Averages and targets drawn across a chart. They do not stop a sheet, but the line is missing.
+**9. Reference lines: what is left.** One line for each pane or cell (small multiples cannot do this), "Total", bands and distributions. They do not stop a sheet, but the line is missing. In the 17 dashboards every sheet with a line is refused for another reason.
 
 ## Group D: formulas (`to_dax.py`, `to_sql.py`)
 
@@ -55,7 +55,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **30. New dashboards for the final accuracy figure.** The five of the pilot are used to build rules now. The figure for the first release needs 5 to 10 dashboards nobody here has seen, run once with an unchanged tool.
 
-**14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. This closes the gate of phase 3 and is the most valuable check nobody has done.
+**14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. Look at reference lines too: a measure as the value of a constant line, and whether the line of a horizontal bar chart (`xAxisReferenceLine`) crosses the number axis, come from Microsoft's schema and help, not from a file seen working. This closes the gate of phase 3 and is the most valuable check nobody has done.
 
 **15. Compare with a real Tableau screen.** Started on 2026-12-29: about 70 figures of two published dashboards agree (see DECISIONS). Still to do for the other dashboards, and as a list that can be repeated. Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot. Include a REGEXP_REPLACE with several matches, and LEFT with a negative length (Tableau's result is not documented, and DAX gives an error).
 

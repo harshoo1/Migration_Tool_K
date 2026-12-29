@@ -276,6 +276,14 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
                       "columns": [{"label": f.label, "measure": f.measure, "text_list": f.text_list} for f in v.fields()],
                       "day": str(date.today()) if TODAY in v.sql else "",
                       "row_shown": any(f.kind in ("true", "total") for f in v.filters)})
+        for x in v.ref_lines:
+            if x.total:  # the number a reference line stands at
+                alone = replace(v, type="card", roles={"Y": [x.value]}, ref_lines=[])
+                file = f"cases/{safe_name(v.sheet)[:40]} {len(index)}"
+                write_csv(folder / f"{file}.expected.csv", [x.label], numbers(x.sql))
+                (folder / f"{file}.dax").write_text(conv.check_query(alone), encoding="utf-8")
+                index.append({**index[-1], "id": f"sheet{len(index)}", "case": ", ".join(filter(None, [case, f"{x.total} line"])), "file": file,
+                              "columns": [{"label": x.label, "measure": True, "text_list": False}]})
         if not case:
             done[v.sheet] = len(rows)
         return True
