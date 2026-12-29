@@ -1,0 +1,4 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('switch')
+)

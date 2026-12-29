@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "Sales 0", [Sum of Sales],
+    "pure 1", [pure (2)]
+)

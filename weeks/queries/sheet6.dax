@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Date (Week)],
+    FILTER(ALL('D'[Date]), (NOT ISBLANK('D'[Date]) && 'D'[Date] <= DATE(2022, 1, 31))),
+    "Moving avg Sales 1", [Moving avg Sales]
+)

@@ -1,0 +1,27 @@
+{
+ "sheets": [
+  {
+   "sheet": "items",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "years",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

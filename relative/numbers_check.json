@@ -1,0 +1,123 @@
+{
+ "sheets": [
+  {
+   "sheet": "two quarters",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "to date",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last quarter",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "this week",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last 2 weeks",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with nulls",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "five days",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "next month",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last month by time",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "today",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "yesterday",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last year",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "two years",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "last 30 days",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

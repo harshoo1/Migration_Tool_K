@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'by'[by],
+    TREATAS({2}, 'How many'[How many]),
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "a") || EXACT('D'[Item], "b"))),
+    "Sales 1", [Sum of Sales],
+    "(row shown)", [Row shown]
+)

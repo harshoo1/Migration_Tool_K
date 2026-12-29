@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Age (bin)],
+    "Percent of total Sales 1", [Percent of total Sales (4)],
+    "Sales 2", [Sum of Sales]
+)
