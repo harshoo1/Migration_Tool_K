@@ -108,11 +108,11 @@ class Names:
 
 
 class Model:
-    def __init__(self, wb: Workbook, tables: dict, helper=None):
+    def __init__(self, wb: Workbook, tables: dict, helper=None, links: dict | None = None):
         """tables: (data source, related table) -> data.Table, or None when data is missing."""
         self.wb, self.tables, self.helper = wb, tables, helper
-        self.links: dict[str, list] = {}  # data source -> checked relations, see links.py
         self.fields = Fields(wb)
+        self.links = self.fields.links = links or {}
         for ds in wb.datasources.values():
             sizes = {i: len(tables[(ds.id, i)].rows) for i in ds.table_ids if tables.get((ds.id, i)) is not None}
             if sizes:

@@ -25,6 +25,7 @@ class Fields:
 
     def __init__(self, wb: Workbook):
         self.wb = wb
+        self.links: dict[str, list] = {}  # data source -> checked relations, see links.py
         self.base: dict[str, str] = {}  # data source -> its largest related table, home of formulas that read none
         self.tree = lru_cache(None)(self._tree)
         self.uses_param = lru_cache(None)(self._uses_param)
@@ -61,20 +62,44 @@ class Fields:
 
     def _tables_of(self, ds: str, name: str) -> frozenset[str]:
         t = self.tree(ds, name)
-        return self.node_tables(ds, t) if t is not None else frozenset({self.column(ds, name).table})
+        if t is None:
+            return frozenset({self.column(ds, name).table})
+        used = self.node_tables(ds, t)
+        return used if self.is_agg(ds, name) else self.hosted(ds, used)
 
     def node_tables(self, ds: str, node) -> frozenset[str]:
-        """Ids of the related tables a formula reads."""
-        out = [self.tables_of(ds, r.name) for r in self._refs(ds, node) if not self.is_param(r)]
-        given = {n.home for n in F.walk(node) if isinstance(n, F.Given) and n.home}
-        return frozenset(given).union(*out)
+        """Ids of the related tables whose rows a formula is worked out on, one for each total in it."""
+        if isinstance(node, F.Given):
+            return frozenset({node.home} if node.home else ())
+        if isinstance(node, F.Ref):
+            for _ in self._refs(ds, node):  # raises for a blend
+                pass
+            return frozenset() if self.is_param(node) else self.tables_of(ds, node.name)
+        used = frozenset().union(*(self.node_tables(ds, c) for c in F.children(node)))
+        whole = isinstance(node, F.Lod) or (isinstance(node, F.Call) and F.is_aggregate(node))
+        return self.hosted(ds, used) if whole else used
+
+    def hosted(self, ds: str, used: frozenset[str]) -> frozenset[str]:
+        """The one table whose rows lead to exactly one row of each other table, if there is one."""
+        if len(used) < 2 or "" in used:
+            return used
+        return frozenset(next(([h] for h in sorted(used) if all(self.leads_to_one(ds, h, o) for o in used)), used))
+
+    def leads_to_one(self, ds: str, start: str, end: str) -> bool:
+        """True if each row of a table has exactly one row in the other, and no row of either is left over."""
+        from .links import path
+        from .to_dax import Unsupported
+        try:
+            return all(k.step(at)[0] and not k.left_lost and not k.right_lost for k, at in path(self.links.get(ds, []), start, end))
+        except Unsupported:
+            return False
 
     def home(self, ds: str, node) -> str:
         """The one table whose rows a formula is worked out on."""
         ids = self.wb.datasources[ds].table_ids
         if len(ids) == 1:
             return ids[0]
-        used = self.node_tables(ds, node)
+        used = self.hosted(ds, self.node_tables(ds, node))
         if len(used) == 1 and "" not in used:
             return next(iter(used))
         if not used and ds in self.base:

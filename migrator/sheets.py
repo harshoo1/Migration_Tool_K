@@ -158,7 +158,7 @@ class SheetConverter:
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.onces: list[list[str]] = []  # see ToSql.onces
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
-        self.totals, self.calc_home = [], ""
+        self.totals, self.calc_home, self.calc_tables, self.calc_measured = [], "", [], set()
         self.calc_filters: list = []  # filters on table calculations, as the workbook has them
         self.keeps: list[Field] = []  # measures that are 1 where a total passes its filter
         self.calc_keeps: list[tuple[Field, object]] = []  # filtered table calculations, and the filter of each
@@ -621,10 +621,20 @@ class SheetConverter:
         return Field(base.table, self.m.by_key[key], True, title or name, "real", i.column, base.sql, base.homes, calc=spec)
 
     def one_home(self, fields: list[Field]) -> None:
-        homes = frozenset().union(*(f.homes for f in fields), {h for h, _ in self.filter_homes})
-        if len(homes) != 1:
+        # All calculations of a sheet share one query, so it covers the tables of the earlier ones too.
+        homes = frozenset(self.calc_tables).union(*(f.homes for f in fields), {h for h, _ in self.filter_homes})
+        self.calc_measured |= {f.homes for f in fields if f.measure}
+        one = self.m.fields.hosted(self.ds, homes)
+        if len(one) != 1 or self.calc_measured - {one}:
             raise Unsupported("a table calculation over fields of several related tables")
-        self.calc_home = next(iter(homes))
+        self.calc_home, self.calc_tables = next(iter(one)), sorted(homes)
+
+    def calc_source(self) -> str:
+        """The rows behind a table calculation: one table, with the row it leads to in each other table."""
+        first = self.source(self.calc_home)
+        if len(self.calc_tables) < 2:
+            return first
+        return links.joined(self.m.links[self.ds], lambda h: f"{{table:{h}}}", self.calc_home, self.calc_tables, first, "INNER")
 
     def composed(self, i: Instance, c) -> Field:
         """A formula with table calculations in it, such as IF SUM([Sales]) = WINDOW_MAX(SUM([Sales])) THEN "Max" END.
@@ -823,7 +833,7 @@ class SheetConverter:
         """SQL of the cells of the sheet: its fields as k0, k1 and so on, and the number as v."""
         if any(f.sql is None for f in [*dims, *([base] if base else [])]) or None in self.where:
             raise Unsupported("a moving calculation whose rows could not be counted")
-        return (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql if base else 'count(*)'} AS v FROM {self.source(self.calc_home)}"
+        return (f"(SELECT {', '.join(f'{f.sql} AS k{n}' for n, f in enumerate(dims))}, {base.sql if base else 'count(*)'} AS v FROM {self.calc_source()}"
                 f"{' WHERE ' + ' AND '.join(self.where) if self.where else ''} GROUP BY {', '.join(str(n + 1) for n in range(len(dims)))}) AS c")
 
     def no_missing_cells(self, along: list[Field], rest: list[Field]) -> None:
@@ -1119,7 +1129,7 @@ class SheetConverter:
         for f in self.ws.filters:
             if f.field.special == "measure_names" and f.kind == "in":
                 for v in f.values:
-                    m = FIELD.search(v or "")
+                    m = FIELD.search(re.sub(r"\\(.)", r"\1", v or ""))  # \% stands for %
                     if m:
                         out.append(self.lookup(m.group(1), bare("[" + m.group(2) + "]")))
         return [x for x in out if x]
@@ -1660,7 +1670,7 @@ class SheetConverter:
         if self.joins and any(f.calc for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
             return
-        if any(f.calc for f in calcs) and any('"__once' in (f.sql or "") for f in calcs):
+        if any(f.calc for f in calcs) and any(f.once or '"__once' in (f.sql or "") for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation beside a total of FIXED results"
             return
         if any(f.calc for f in calcs):
@@ -1698,7 +1708,7 @@ class SheetConverter:
             cols += [f"{b.sql} AS x{n}_{k}" for n, f in measures if f.calc and f.calc[0] == "Composed" for k, b in enumerate(f.calc[4])]
             cols += [f"{t[0].sql} AS s{n}" for n, f in dims if measures and f.kind == "string" and (t := self.by_total(f)) and t[0].sql]
             by = f" GROUP BY {', '.join(str(k + 1) for k in range(len(dims)))}" if dims else ""
-            return f"(SELECT {', '.join(cols)} FROM {self.source(self.calc_home)}{where}{by})"
+            return f"(SELECT {', '.join(cols)} FROM {self.calc_source()}{where}{by})"
         dims = [(n, f) for n, f in enumerate(fields) if not f.measure]
         source = totals(dims, [(n, f) for n, f in enumerate(fields) if f.measure]) + " AS b"
         out = []
@@ -1757,7 +1767,7 @@ class SheetConverter:
         return "EVALUATE\nSUMMARIZECOLUMNS(\n    " + ",\n    ".join(args) + "\n)\n"
 
     def column_test(self, t: ToDax, node, f: VisualFilter) -> str:
-        t.value_ref = f.field.ref
+        t.value_ref, t.here = f.field.ref, ""  # the shown field stands for itself
         t.ref = lambda n, agg: f.field.ref
         t.type = lambda n: f.field.kind if isinstance(n, F.Ref) else self.m.fields.type(self.ds, n)
         return t.truth(node, False)

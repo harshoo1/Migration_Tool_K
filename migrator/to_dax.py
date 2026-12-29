@@ -13,6 +13,8 @@ handled on purpose:
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from . import formula as F
 from .fields import Fields
 
@@ -87,6 +89,8 @@ class ToDax:
         context: the sheet's context filters, if FIXED formulas must be worked out after them.
         """
         self.inline, self.context = inline, context
+        self.many = len(fields.wb.datasources[ds].table_ids) > 1 if ds in fields.wb.datasources else False
+        self.here: str | None = None  # the related table whose row is read now. "": the row holds the columns themselves
         self.first: dict = {}  # what is worked out once, before any row loop: (its name, its DAX)
         self.f, self.names, self.ds = fields, names, ds
         self.notes: list[str] = []
@@ -115,6 +119,27 @@ class ToDax:
             self.notes.append(message)
 
     # ---- helpers ----------------------------------------------------------
+
+    @contextmanager
+    def on(self, home: str):
+        """Read rows of this related table. Fields of other tables are looked up from there."""
+        before, self.here = self.here, home
+        try:
+            yield
+        finally:
+            self.here = before
+
+    def start(self, n) -> str:
+        """The related table a row formula starts on, or "" when it reads no field."""
+        return self.f.home(self.ds, n) if self.f.node_tables(self.ds, n) else ""
+
+    def seen(self, d, column: str) -> str:
+        """A column holding d, as the current row sees it."""
+        return column if not self.here or self.f.home(self.ds, d) == self.here else f"RELATED({column})"
+
+    def key(self, d) -> str:
+        """The column of a field that a level-of-detail expression groups by."""
+        return self.names.column(self.ds, d.name) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d)
 
     def type(self, n) -> str:
         return self.f.type(self.ds, n)
@@ -180,6 +205,9 @@ class ToDax:
     # ---- values -------------------------------------------------------------
 
     def value(self, n, agg: bool) -> str:
+        if self.many and not agg and self.here is None:
+            with self.on(self.start(n)):
+                return self.value(n, agg)
         if isinstance(n, F.Lit):
             return self.literal(n)
         if isinstance(n, F.Given):
@@ -235,7 +263,7 @@ class ToDax:
             # Calculated columns are fixed at refresh, so a formula that reads a
             # parameter is worked out in place instead.
             return "(" + self.row(self.f.tree(self.ds, n.name)) + ")"
-        return self.names.column(self.ds, n.name)
+        return self.seen(n, self.names.column(self.ds, n.name))
 
     def binary(self, n: F.Bin, agg: bool) -> str:
         a, b = self.type(n.left), self.type(n.right)
@@ -285,13 +313,14 @@ class ToDax:
         table = quote_table(self.names.table(self.ds, self.f.home(self.ds, n)))
         inner = self.agg(n.expr)
         keep = f", KEEPFILTERS({self.passing(self.f.home(self.ds, n))})" if self.context else ""
-        everywhere = self.inline and len(self.f.wb.datasources[self.ds].table_ids) > 1
+        home = self.f.home(self.ds, n)
+        everywhere = self.many and (self.inline or any(self.f.home(self.ds, d) != home for d in n.dims))
         if not n.dims:
             return f"CALCULATE({inner}, ALL({'' if everywhere else table}))"
-        columns = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in n.dims]
+        columns = [self.key(d) for d in n.dims]
         if everywhere:  # filters on related tables must not reach it either
             self.n += 1
-            lets = " ".join(f"VAR _d{self.n}_{i} = {c}" for i, c in enumerate(columns))
+            lets = " ".join(f"VAR _d{self.n}_{i} = {self.seen(d, c)}" for i, (d, c) in enumerate(zip(n.dims, columns)))
             same = ", ".join(f"TREATAS({{_d{self.n}_{i}}}, {c})" for i, c in enumerate(columns))
             return f"({lets} RETURN CALCULATE({inner}, ALL(), {same}{keep}))"
         dims = ", ".join(columns)
@@ -311,6 +340,9 @@ class ToDax:
 
     def truth(self, n, agg: bool, want: bool = True) -> str:
         """DAX that is TRUE only when n is definitely `want`; null is neither."""
+        if self.many and not agg and self.here is None:
+            with self.on(self.start(n)):
+                return self.truth(n, agg, want)
         if isinstance(n, F.Un) and n.op == "NOT":
             return self.truth(n.arg, agg, not want)
         if isinstance(n, F.Bin) and n.op in ("AND", "OR"):
@@ -508,10 +540,11 @@ class ToDax:
         rows = table
         once = self.f.counted_once(self.ds, arg) if name in ONCE else None
         if once:  # Tableau takes each result of a level-of-detail expression once, not once per row
-            keys = [self.row(d) if isinstance(d, F.Ref) else self.names.key_column(self.ds, d) for d in once[0]]
+            keys = [self.key(d) for d in once[0]]
             rows = f"SUMMARIZE({table}, {', '.join(keys)})" if keys else f"FILTER({{1}}, NOT ISEMPTY({table}))"
             arg, column = once[1], False
-        inner = self.row(arg)
+        with self.on("" if once else self.f.home(self.ds, arg)):
+            inner = self.row(arg)
         if name == "ATTR":
             lo = f"MIN({inner})" if column else f"MINX({table}, {inner})"
             hi = f"MAX({inner})" if column else f"MAXX({table}, {inner})"

@@ -70,7 +70,7 @@ def instance(name):
 
 
 def sheet(name, rows=(), text=(), cols=(), filters=""):
-    used = {*rows, *text, *cols, "none:Cust:nk", "none:Region:nk", "sum:Sales:qk", "none:on:nk", "none:off:nk", "usr:up:nk"}
+    used = {*rows, *text, *cols, "none:Boss:nk", "none:Cust:nk", "none:Region:nk", "sum:Sales:qk", "none:on:nk", "none:off:nk", "usr:up:nk"}
     return (f"<worksheet name='{name}'><table><view><datasources><datasource name='d'/></datasources><datasource-dependencies datasource='d'>"
             f"{''.join(instance(x) for x in sorted(used))}</datasource-dependencies>{filters}</view><panes><pane><mark class='Automatic'/>"
             f"<encodings>{''.join(f'<text column=%s/>' % repr(f'[d].[{x}]') for x in text)}</encodings></pane></panes>"
@@ -106,10 +106,10 @@ SHEETS = {
 }
 
 
-def book(folder: Path) -> Path:
+def book(folder: Path, formulas=FORMULAS, sheets=SHEETS, tables=TABLES) -> Path:
     named = relations = records = columns = ""
     seen = set()
-    for t, (text, cols) in TABLES.items():
+    for t, (text, cols) in tables.items():
         (folder / f"{t}.csv").write_text(text)
         named += f"<named-connection name='{t}'><connection class='textscan' directory='C:/data' filename='{t}.csv'/></named-connection>"
         parts = [c.split(":") for c in cols]
@@ -121,7 +121,7 @@ def book(folder: Path) -> Path:
             seen.add(n)
             records += (f"<metadata-record class='column'><remote-name>{n}</remote-name><local-name>[{local}]</local-name><parent-name>[{t}.csv]</parent-name>"
                         f"<local-type>{k}</local-type><_.fcp.X.true...object-id>[{t}_1]</_.fcp.X.true...object-id></metadata-record>")
-    for n, (kind, f) in FORMULAS.items():
+    for n, (kind, f) in formulas.items():
         f = f.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;").replace(">", "&gt;")
         columns += f'<column name="[{n}]" caption="{n}" datatype="{kind}" role="measure"><calculation class="tableau" formula="{f}"/></column>'
 
@@ -136,7 +136,7 @@ def book(folder: Path) -> Path:
 </datasource><datasource name='d' caption='D'><connection class='federated'><named-connections>{named}</named-connections>
 <metadata-records>{records}</metadata-records></connection>{columns}
 <_.fcp.X.true...object-graph><objects>{relations}</objects><relationships>{links}</relationships></_.fcp.X.true...object-graph>
-</datasource></datasources><worksheets>{''.join(SHEETS.values())}</worksheets></workbook>""")
+</datasource></datasources><worksheets>{''.join(sheets.values())}</worksheets></workbook>""")
     return twb
 
 
@@ -232,7 +232,12 @@ def test_field_names_without_brackets(done):
     assert rows(done, "bare")[0] == ("annNorth", "100")
 
 
-@pytest.mark.parametrize("name", ["large places", "place by boss"])
+def test_a_rank_along_a_field_of_another_table(done):
+    # Joe sold 160 and Sue 110.
+    assert [(r[0], r[-1]) for r in rows(done, "place by boss")] == [("Joe", "1"), ("Sue", "2")]
+
+
+@pytest.mark.parametrize("name", ["large places"])
 def test_unclear_sheets_are_refused(done, name):
     assert done[1][name]["status"] == "manual"
 

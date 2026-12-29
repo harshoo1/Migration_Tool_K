@@ -6,6 +6,8 @@ gives expected numbers that do not depend on the DAX conversion in any way.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 from . import formula as F
 from .data import quote
 from .fields import Fields
@@ -41,13 +43,35 @@ class ToSql:
         self.f, self.ds = fields, ds
         self.many = len(fields.wb.datasources[ds].table_ids) > 1
         self.params = params or {}
+        self.here: str | None = None  # the related table whose row is read now. Fields of other tables are looked up
+        self.inside = False  # within a FIXED formula, whose rows are those of `here`
         self.onces = onces  # keys of FIXED results inside longer formulas; column "__once0" is 1 on one row for each
 
     def text(self, v: str) -> str:
         return "'" + v.replace("'", "''") + "'"
 
+    @contextmanager
+    def on(self, home: str, inside: bool = False):
+        before = self.here, self.inside
+        self.here, self.inside = home, inside
+        try:
+            yield
+        finally:
+            self.here, self.inside = before
+
+    def look_up(self, table: str, column: str) -> str:
+        """A field of another related table, for the row of the table being read."""
+        from .links import path  # links.py uses this module
+        steps = path(self.f.links.get(self.ds, []), self.here, table)
+        others = [k.other(at) for k, at in steps]
+        return (f"(SELECT {quote(table)}.{column} FROM {', '.join(f'{{table:{o}}} AS {quote(o)}' for o in others)} "
+                f"WHERE {' AND '.join(f'{k.left_sql} = {k.right_sql}' for k, _ in steps)})")
+
     def sql(self, n) -> str:
         s = self.sql
+        if self.many and self.here is None and not self.f.node_is_agg(self.ds, n):
+            with self.on(self.f.home(self.ds, n) if self.f.node_tables(self.ds, n) else ""):
+                return s(n)
         if isinstance(n, F.Lit):
             if n.type == "string":
                 return self.text(n.value.replace("\r\n", "\n"))
@@ -69,6 +93,8 @@ class ToSql:
             if col.is_calc:
                 return "(" + s(self.f.tree(self.ds, n.name)) + ")"
             name = quote(col.remote or col.name)
+            if self.here and col.table != self.here:
+                return self.look_up(col.table, name)
             return f"{quote(col.table)}.{name}" if self.many else name
         if isinstance(n, F.Given):
             return n.sql
@@ -100,11 +126,12 @@ class ToSql:
         if isinstance(n, F.Lod) and n.kind in ("FIXED", "TABLE"):
             home = self.f.home(self.ds, n) if self.many else ""
             source = f"{{fixed:{home}}} AS {quote(home)}" if self.many else "{fixed:} AS __all"
+            same = " AND ".join(f"__k{i} IS NOT DISTINCT FROM {s(d)}" for i, d in enumerate(n.dims))
+            with self.on(home, True):
+                keys, value = [s(d) for d in n.dims], s(n.expr)
             if not n.dims:
-                return f"(SELECT {s(n.expr)} FROM {source})"
-            keys = [s(d) for d in n.dims]
-            same = " AND ".join(f"__k{i} IS NOT DISTINCT FROM {k}" for i, k in enumerate(keys))
-            return (f"(SELECT __v FROM (SELECT {', '.join(f'{k} AS __k{i}' for i, k in enumerate(keys))}, {s(n.expr)} AS __v "
+                return f"(SELECT {value} FROM {source})"
+            return (f"(SELECT __v FROM (SELECT {', '.join(f'{k} AS __k{i}' for i, k in enumerate(keys))}, {value} AS __v "
                     f"FROM {source} GROUP BY {', '.join(str(i + 1) for i in range(len(keys)))}) AS __lod WHERE {same})")
         raise Unsupported("no expected value for this level-of-detail expression")
 
@@ -118,9 +145,21 @@ class ToSql:
         if once is None:
             return None  # sql() works it out, or says why not
         total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else total_of(node.name, "v")
-        return [self.sql(d) for d in once[0]], self.sql(once[1]), total
+        with self.on(self.f.home(self.ds, node.args[0]) if self.many else ""):
+            return [self.sql(d) for d in once[0]], self.sql(once[1]), total
 
     def call(self, n: F.Call) -> str:
+        if self.many and F.is_aggregate(n):
+            home = self.f.home(self.ds, n.args[0])
+            if self.inside and home != self.here:  # the rows repeat those of the other table
+                if n.name not in ("MIN", "MAX", "COUNTD", "ATTR"):
+                    raise Unsupported("no expected value for a FIXED total of one related table by a field of another")
+                home = self.here
+            with self.on(home):
+                return self.work_out(n)
+        return self.work_out(n)
+
+    def work_out(self, n: F.Call) -> str:
         s, a = self.sql, n.args
         if F.is_aggregate(n):
             one = self.f.lod(self.ds, a[0])

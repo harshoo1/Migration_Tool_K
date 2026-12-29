@@ -119,8 +119,7 @@ def migrate(book: Path, out_dir: Path, emit: Emit, use_claude: bool, cancelled) 
             step(3, "Converting formulas to DAX")
             claude = claude_bridge.find() if use_claude else None
             helper = claude_bridge.helper(claude, work, emit, cancelled) if claude else None
-            model = Model(wb, tables, helper)
-            model.links = found
+            model = Model(wb, tables, helper, found)
             model.convert_all()
             by_rule = sum(f.status not in ("manual", "claude") for f in model.formulas)
             emit(message=f"{by_rule} of {len(model.formulas)} formulas converted by rule")

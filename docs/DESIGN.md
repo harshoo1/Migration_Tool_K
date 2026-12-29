@@ -46,6 +46,8 @@ Tableau (2020.2 and later) keeps related tables apart, so an order's sales count
 
 After writing, the data is unpacked again and its rows and totals are compared with Tableau's data. `checks/_data_totals.dax` returns the same totals from Power BI.
 
+**A formula that reads several tables**, such as `IF [Is Subscription] THEN [Revenue] END` with the product in one table and the order in the other, is worked out on the table whose rows each lead to exactly one row of the others (`Fields.hosted`). The other values are looked up from there: RELATED in DAX, a subquery in the SQL. Table calculations over several tables use the same table as their source. This is done only when the data shows that the key is unique on the other side and that no row of either table is without a match. Otherwise Tableau's join could keep or drop rows, so the formula is refused.
+
 ## How formulas are converted
 
 The formula becomes a tree, and the tree becomes DAX. The two languages differ in ways that change numbers without any error, so these are handled on purpose:
@@ -137,7 +139,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 
 - Table calculations that restart in each pane, percentile, difference from the first or a fixed value, two steps in one, medians, running sums inside a longer formula, one table calculation inside another, INCLUDE and EXCLUDE
 - Blends whose second source has related tables, or that show its categories, its distinct counts or its own formulas; links through formulas, renamed values or another date level
-- Row formulas that mix fields of two related tables, relationships other than equal fields, filters on a related data source
+- Row formulas over several related tables when a key repeats on both sides or some rows have no match, relationships other than equal fields, filters on a related data source
 - Files combined by a union or pivot, custom SQL, the Data Interpreter, named Excel ranges
 - Clusters
 - Data sources whose fiscal year does not start in January
