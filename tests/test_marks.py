@@ -15,16 +15,20 @@ BIG, TARGET = "usr:largest:qk", "usr:target:qk"
 COLOR = f"<color column='[d].[{ITEM}]'/>"
 
 
-def chart(name, panes, rows, cols=(YEAR,)):
+SAME = "<style><style-rule element='axis'><encoding attr='space' scope='rows' synchronized='true' type='space'/></style-rule></style>"
+
+
+def chart(name, panes, rows, cols=(YEAR,), style=""):
     """panes: (mark, the axis it is drawn on, its encodings)."""
     extra = "".join(f"<column-instance column='[{n}]' derivation='User' name='[usr:{n}:qk]' type='quantitative'/>" for n in FORMULAS)
     body = "".join(f"<pane y-axis-name='[d].[{axis}]'><mark class='{mark}'/><encodings>{e}</encodings></pane>" for mark, axis, e in panes)
     x = sheet(name, rows, cols).replace("</datasource-dependencies>", extra + "</datasource-dependencies>")
-    return x[:x.index("<panes>")] + f"<panes>{body}</panes>" + x[x.index("</panes>") + 8:]
+    return x[:x.index("<panes>")] + f"{style}<panes>{body}</panes>" + x[x.index("</panes>") + 8:]
 
 
 SHEETS = {
     "bar and target": chart("bar and target", [("Bar", SUM, ""), ("GanttBar", TARGET, "")], [SUM, TARGET]),
+    "same scale": chart("same scale", [("Bar", SUM, ""), ("GanttBar", TARGET, "")], [SUM, TARGET], style=SAME),
     "ticks": chart("ticks", [("GanttBar", SUM, "")], [SUM]),
     "one colour of bars": chart("one colour of bars", [("Bar", SUM, COLOR)], [SUM]),
     # Refused, because the numbers or the picture would be wrong:
@@ -33,7 +37,7 @@ SHEETS = {
     "colour on the line only": chart("colour on the line only", [("Line", BIG, COLOR), ("Circle", BIG, "")], [BIG, BIG]),
     "two numbers by colour": chart("two numbers by colour", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], [SUM, BIG]),
 }
-REFUSED = list(SHEETS)[3:]
+REFUSED = list(SHEETS)[4:]
 
 
 def book(folder: Path) -> Path:
@@ -60,6 +64,12 @@ def test_target_line_keeps_both_numbers(done):
     assert rows(done, "bar and target") == (["Year", "Sales", "target"], [["2020", "95", "190"], ["2021", "35", "70"], ["2022", "65", "130"]])
     assert rows(done, "ticks")[1] == [["2020", "95"], ["2021", "35"], ["2022", "65"]]
     assert len(rows(done, "one colour of bars")[1]) == 14
+
+
+def test_synchronized_axes_are_one_axis(done):
+    assert rows(done, "same scale") == rows(done, "bar and target")
+    assert done[1]["same scale"]["status"] == "converted"
+    assert done[1]["bar and target"]["status"] == "check"
 
 
 @pytest.mark.parametrize("name", REFUSED)

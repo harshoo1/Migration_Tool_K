@@ -1169,7 +1169,8 @@ class SheetConverter:
                 v.looks.append("The line at the end of each bar is not drawn." if len(distinct) == 1 else
                                "The thin line that marks a second number is a bar of its own.")
         if len(distinct) > 1 and not any(i.special == "measure_values" for i in self.ws.rows + self.ws.cols):
-            v.check("Tableau draws these measures on separate axes. They share one axis here.")
+            if not (self.ws.same_scale and len(distinct) == 2):  # synchronized axes are one axis already
+                v.check("Tableau draws these measures on separate axes. They share one axis here.")
         if len(marks) > 1 and marks <= {"Automatic", "Line", "Circle", "Shape"} and len(distinct) == 1:
             v.markers = True  # a line with dots drawn over it
         elif len(marks) > 1:

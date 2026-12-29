@@ -162,6 +162,7 @@ class Worksheet:
     has_map: bool = False  # Tableau draws a map behind the marks
     names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
     uneven: set[Instance] = field(default_factory=set)  # fields on the marks of some axes, but not of all
+    same_scale: bool = False  # Tableau keeps its two axes at the same scale
 
 
 @dataclass
