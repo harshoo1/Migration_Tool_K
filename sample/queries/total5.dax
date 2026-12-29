@@ -1,0 +1,8 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('Table1'),
+    "Value", SUM('Table1'[Value]),
+    "Rank", SUM('Table1'[Rank]),
+    "Group", SUM('Table1'[Group])
+)
+
