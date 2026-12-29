@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "any big 1", [any big (2)],
+    "all big 2", [all big (2)]
+)

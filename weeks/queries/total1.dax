@@ -1,0 +1,5 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('M'),
+    "Sales", SUM('M'[Sales])
+)
