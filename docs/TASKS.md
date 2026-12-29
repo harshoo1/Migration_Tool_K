@@ -14,7 +14,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 6 sheets in 3 dashboards. Filters by a parameter are no longer the problem on their own. What is left:
 - Several nested fields on Rows, often sorted by a total (`shelf-sort-v2`): the row number follows that order, and a tie has no known order.
-- Both tools must put text in the same order. Find out how Tableau sorts upper case, accents and punctuation, and refuse values where the order is not certain.
+- Names of plain letters and spaces are done (`one_order`). Values with digits, signs or accents are refused: Tableau reads numbers inside text as numbers. A hidden sort column in the model could carry its order.
 - "TOP 5 States": RANK_UNIQUE over nested fields with missing combinations. Find out whether Tableau fills them when all fields are on the same shelf.
 
 **23. Table calculations with their own sort order.** `<sort using=…>` inside `<table-calc>`: a row number that follows a total. 6 sheets of Northwind, none alone.
@@ -33,7 +33,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group C: charts (`sheets.py`, `report.py`)
 
-**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ, except when the two axes are synchronized. Done: one number as bars and one as a line, upright (`line_over_bars`). Left: reference lines on such charts (the report says when one is missing), bars on their side with a line, areas with a line, more than two numbers. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers.
+**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ, except when the two axes are synchronized. Done: one number as bars and one as a line, upright (`line_over_bars`). Left: reference lines on the second scale (Power BI has none there; the report says so), bars on their side with a line, areas with a line, more than two numbers. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers.
 
 **7. Gantt bars with a length.** 5 sheets in 2 dashboards, none alone: a flow chart and a waterfall.
 

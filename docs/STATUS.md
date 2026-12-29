@@ -8,7 +8,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
 - On 12 real dashboards from Tableau Public, 197 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 124 (79%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 128 (82%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -55,7 +55,7 @@ Commit `efaa71c`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: bars and a line on one chart | 8 | 0 | 0 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
-Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 70 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
+Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 82 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
 
 ## Real dashboards
 
@@ -84,7 +84,7 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 
 | Dashboard | First run | Now |
 |---|---|---|
-| E-Commerce (Software) Sales Dashboard | 26 of 48 | 37 of 48 |
+| E-Commerce (Software) Sales Dashboard | 26 of 48 | 41 of 48 |
 | Game Log Dashboard | 16 of 26 | 22 of 26 |
 | Global Software Retail Analytics | 0 of 56 | 54 of 56 |
 | Jump Plots, no table calculations | 0 of 5 | 1 of 5 |

@@ -40,6 +40,16 @@ SHEETS = {
 COMBINED = list(SHEETS)[:5]
 
 
+def with_lines(name, **options):
+    """Two reference lines at a fixed number: 20 for the bars, 2 for the line."""
+    lines = "".join(f"<reference-line axis-column='[d].[{f}]' formula='constant' id='r{n}' label-type='none' scope='per-table' value='{v}' value-column='[d].[{f}]'/>"
+                    for n, (f, v) in enumerate(((SUM, 20), (COUNT, 2))))
+    return chart(name, **options).replace("<encodings></encodings></pane>", f"<encodings></encodings>{lines}</pane>", 1)
+
+
+SHEETS |= {"lines, two scales": with_lines("lines, two scales"), "lines, one scale": with_lines("lines, one scale", sync=True)}
+
+
 def book(folder: Path) -> Path:
     return base.book(folder, sheets=SHEETS)
 
@@ -77,7 +87,7 @@ def test_numbers(done):
     assert {r[0]: (float(r[1]), float(r[2])) for r in rows} == {"a": (60, 3), "b": (50, 3), "c": (40, 3), "d": (40, 3), "e": (5, 1)}
 
 
-@pytest.mark.parametrize("name", list(SHEETS)[6:])
+@pytest.mark.parametrize("name", list(SHEETS)[6:8])
 def test_others_say_that_one_kind_is_used(done, name):
     assert "Combo" not in done[1][name]["type"] and done[1][name]["status"] in ("check", "manual") and done[1][name]["notes"]
 
@@ -86,3 +96,11 @@ def test_colours_become_small_charts(done):
     v = done[2]["coloured"]
     assert v["visualType"] == "lineClusteredColumnComboChart" and names(v, "Rows") == ["Item"] and "Series" not in v["query"]["queryState"]
     assert any("one small chart for each" in x for x in done[1]["coloured"]["looks"])
+
+
+def test_reference_lines(done):
+    def places(name):
+        return [x["properties"]["value"]["expr"]["Literal"]["Value"] for x in done[2][name]["objects"]["y1AxisReferenceLine"]]
+    assert places("lines, one scale") == ["20.0D", "2.0D"] and done[1]["lines, one scale"]["status"] == "converted"
+    assert places("lines, two scales") == ["20.0D"]
+    assert any("second scale" in n for n in done[1]["lines, two scales"]["notes"])

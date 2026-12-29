@@ -86,6 +86,7 @@ SHEETS = {
     "growth": sheet("growth", [], [YEAR], calc("PctDiff", inside=BACK, diff_options="Relative")),
     "months": sheet("months", [], [MONTH], moving(-1, 0), only("a", "b")),
     "per item": sheet("per item", [], [YEAR], "", column="per item"),
+    "along text": sheet("along text", [ITEM], [YEAR], calc("Difference", "Columns", BACK, diff_options="Relative"), FOUR),
     # Refused, because the result would be a guess:
     "tie at the end": sheet("tie at the end", [ITEM], filters=top(3)),
     "bottom with an empty total": sheet("bottom with an empty total", [ITEM], filters=top(1, end="bottom") + YEAR_2022),
@@ -93,13 +94,12 @@ SHEETS = {
     "top in context": sheet("top in context", [ITEM], filters=top(1).replace("<filter ", "<filter context='true' ")),
     "missing cell": sheet("missing cell", [ITEM], [YEAR], moving(-1, 0)),
     "missing month": sheet("missing month", [], [MONTH], moving(-1, 0)),
-    "along text": sheet("along text", [ITEM], [YEAR], calc("Difference", "Columns", BACK, diff_options="Relative"), FOUR),
     "unique with ties": sheet("unique with ties", [ITEM], calc=calc("Rank", "Columns", rank_options="Unique,Descending")),
     "percentile": sheet("percentile", [ITEM], calc=calc("PctRank", "Columns", rank_options="Competition,Descending")),
     "from first": sheet("from first", [ITEM], [YEAR], calc("Difference", inside=BACK, diff_options="Fixed"), FOUR),
     "odd": sheet("odd", [ITEM], calc=TYPED.format("Columns"), column="odd"),
 }
-REFUSED = list(SHEETS)[21:]
+REFUSED = list(SHEETS)[22:]
 
 
 def book(folder: Path, formulas: dict = FORMULAS, sheets: dict = SHEETS) -> Path:
@@ -142,6 +142,11 @@ def numbers(done, name, drop="Sales"):
 def test_top_n_ignores_the_other_filters(done):
     assert numbers(done, "top 2", "") == {("a",): 60, ("b",): 50}
     assert numbers(done, "top 2 in 2020", "") == {("a",): 10, ("b",): 30}  # d is larger in 2020
+
+
+def test_difference_along_names(done):
+    r = numbers(done, "along text")
+    assert [r[i, "2020"] for i in "abcd"] == [None, 20, -20, 30] and [r[i, "2022"] for i in "abcd"] == [None, -15, 5, -20]
 
 
 def test_bottom_n(done):

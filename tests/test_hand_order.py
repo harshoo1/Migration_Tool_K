@@ -13,6 +13,8 @@ from test_top_moving import BACK, FOUR, ITEM, SUM, TYPED, YEAR, YEAR_2020, calc,
 FORMULAS = {"per item": "AVG({FIXED [Item] : SUM([Sales])})", "before last": "b~[Year] < {MAX([Year])}", "before N": "b~[Year] <= {MAX([Year])} - [Parameters].[N]",
             "in last": "b~[Year] = {MAX([Year])}",
             "last year": "SUM(IF [Year] = {MAX([Year])} THEN [Sales] END)", "share": "SUM([Sales]) / SUM({SUM([Sales])})",
+            "town": 's~CASE [Item] WHEN "a" THEN "Newark" WHEN "b" THEN "New York" WHEN "c" THEN "Oslo" WHEN "d" THEN "Bern" ELSE "Of" END',
+            "code": 's~[Item] + "1"', "capitals": 's~IF [Item] = "a" THEN "Zed" ELSE "apple" END',
             "before": "LOOKUP(SUM([Sales]), -1)", "place": "INDEX()", "run": "RUNNING_SUM(SUM([Sales]))"}
 CHANGE = calc("Difference", "Columns", BACK, diff_options="Relative")
 PARETO = calc("CumTotal", "Columns", aggregation="Sum") + calc("PctTotal", "Columns")
@@ -42,7 +44,7 @@ def known(text):
     """Declare the fields that LAST and IN_LAST filter by."""
     end = "</datasource-dependencies>"
     return text.replace(end, "".join(f"<column-instance column='[{n}]' derivation='None' name='[none:{n}:nk]' type='nominal'/>"
-                                     for n in ("before last", "before N", "in last")) + end)
+                                     for n in ("before last", "before N", "in last", "town", "code", "capitals")) + end)
 
 
 def by_total(direction="DESC"):
@@ -71,6 +73,11 @@ SHEETS = {
     "pareto by hand": sheet("pareto by hand", [ITEM], calc=PARETO, filters=HAND),
     "pareto in a year": sheet("pareto in a year", [ITEM], [YEAR], PARETO, FOUR + order("b", "a", "d", "c")),
     "pareto along years": sheet("pareto along years", [ITEM], [YEAR], PARETO.replace("Columns", "Rows")),
+    "along names": known(sheet("along names", ["none:town:nk"], calc=PARETO)),
+    "place along names": known(sheet("place along names", ["none:town:nk"], calc=DOWN, column="place")),
+    "change along names": sheet("change along names", [ITEM], [YEAR], CHANGE, FOUR),
+    "average along names": sheet("average along names", [ITEM], calc=AVERAGE),
+    "before along names": sheet("before along names", [ITEM], calc=DOWN, column="before"),
     "top 2 with place": sheet("top 2 with place", [ITEM], calc=DOWN, filters=top(2) + by_total(), column="place"),
     "context, same numbers": sheet("context, same numbers", [], calc="", filters=only("a", "b", extra="context='true'"), column="per item"),
     "context by a fixed formula": known(sheet("context by a fixed formula", [ITEM], calc="", filters=LAST)),
@@ -81,6 +88,8 @@ SHEETS = {
     "context, then a filter": known(sheet("context, then a filter", [ITEM], calc="", filters=LAST + IN_LAST)),
     # Refused, because the result would be a guess:
     "context, category": known(sheet("context, category", ["none:in last:nk"], calc="", filters=LAST)),
+    "along codes": known(sheet("along codes", ["none:code:nk"], calc=PARETO)),
+    "along capitals": known(sheet("along capitals", ["none:capitals:nk"], calc=DOWN, column="place")),
     "pareto, two directions": sheet("pareto, two directions", [ITEM], [YEAR], calc("CumTotal", "Rows") + calc("PctTotal", "Columns"), FOUR),
     "percent, then running": sheet("percent, then running", [ITEM], calc=calc("PctTotal", "Columns") + calc("CumTotal", "Columns"), filters=HAND),
     "pareto, tie": sheet("pareto, tie", [ITEM], calc=PARETO, filters=by_total()),
@@ -90,7 +99,7 @@ SHEETS = {
     "turned round": sheet("turned round", [ITEM], calc=CHANGE, filters=order("e", "a", "c", "b", "d", direction="DESC")),
     "unknown kind": sheet("unknown kind", [ITEM], filters=without("a", "kind='other'")),
 }
-REFUSED = list(SHEETS)[26:]
+REFUSED = list(SHEETS)[31:]
 
 
 def book(folder: Path) -> Path:
@@ -142,6 +151,21 @@ def test_pareto(done):
     assert [r[i + "2020"] for i in "badc"] == [0.333333, 0.444444, 0.888889, 1]
     r = values(done, "pareto along years")
     assert [r["a" + y] for y in ("2020", "2021", "2022")] == [0.166667, 0.5, 1] and (r["e2020"], r["e2022"]) == (1, None)
+
+
+def test_along_names(done):
+    def by_town(name):
+        assert done[1][name]["status"] == "converted", done[1][name]
+        head, *rows = csv.reader(open(done[0] / "checks" / f"{name}.expected.csv", encoding="utf-8"))
+        town, last = head.index("town"), max(i for i, h in enumerate(head) if h != "town")
+        return {r[town]: round(float(r[last]), 6) for r in rows}
+    # Bern 40, New York 50, Newark 60, Of 5, Oslo 40. Together 195.
+    assert by_town("along names") == {"Bern": 0.205128, "New York": 0.461538, "Newark": 0.769231, "Of": 0.794872, "Oslo": 1}
+    assert by_town("place along names") == {"Bern": 1, "New York": 2, "Newark": 3, "Of": 4, "Oslo": 5}
+    r = values(done, "change along names")  # 2020: a 10, b 30, c 10, d 40
+    assert [r[i + "2020"] for i in "abcd"] == [None, 20, -20, 30]
+    assert values(done, "average along names") == {"a": 60, "b": 55, "c": 45, "d": 40, "e": 22.5}
+    assert values(done, "before along names") == {"a": None, "b": 60, "c": 50, "d": 40, "e": 40}
 
 
 def test_fixed_formulas_come_after_context_filters(done):

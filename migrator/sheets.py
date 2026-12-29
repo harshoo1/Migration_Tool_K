@@ -872,10 +872,15 @@ class SheetConverter:
             self.v.must_hold.append((f"SELECT count(*) = 0 FROM {self.cells(None, [d])} WHERE {self.place_sql(d, 'k0')} IS NULL",
                                      "A calculation follows an order set by hand, and some values are not in it."))
             return
-        if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime") or col.aliases:
-            raise Unsupported("a running or moving calculation along text or along several fields, because the order can differ")
+        if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime", "string") or col.aliases:
+            raise Unsupported("a running or moving calculation along several fields or along renamed values, because the order can differ")
         if self.ws.sorted or col.sorted:
             raise Unsupported("a running or moving calculation on a sheet with its own sort order")
+        if d.kind == "string":
+            # Tableau and Power BI treat digits, signs, accents and capitals differently, so none of them may matter.
+            self.v.must_hold.append((f"SELECT count(k0) = count(*) AND coalesce(bool_and(k0 ~ '^[A-Za-z]+( [A-Za-z]+)*$' AND exact = loose), true) FROM (SELECT k0, "
+                                     f"row_number() OVER (ORDER BY k0 COLLATE \"binary\") AS exact, rank() OVER (ORDER BY lower(k0) COLLATE \"binary\") AS loose FROM {self.cells(None, [d])}) AS t",
+                                     "A calculation runs along text in alphabetical order, and Power BI could sort these values differently."))
 
     def rank_dax(self, c, b: str, along: list[Field]) -> str:
         """Count the values that come before this one. Empty values get no rank, as in Tableau."""
@@ -1676,6 +1681,10 @@ class SheetConverter:
             raise Unsupported("it does not stand on the axis of a number")
         f = self.field(axis)
         roles = {"scatterChart": ("X", "Y")}.get(v.type, ("Y",) if v.type.endswith(("BarChart", "barChart", "ColumnChart", "columnChart", "lineChart", "AreaChart", "ComboChart")) else ())
+        if f.ref in [g.ref for g in v.roles.get("Y2", [])]:
+            if v.second_axis:
+                raise Unsupported("it stands on the second scale, and Power BI only draws them on the first")
+            roles = ("Y2",)
         role = next((x for x in roles if f.ref in [g.ref for g in v.roles.get(x, [])]), None)
         if role is None or v.type.startswith("hundred"):
             raise Unsupported("this chart has no axis for it")

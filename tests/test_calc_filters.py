@@ -55,13 +55,13 @@ SHEETS = {
     "best of each year": made("best of each year", [ITEM], [YEAR], hide("place", low=1, high=1)),
     # A filter on a total in a matrix: cells are hidden, not whole rows.
     "from 20": sheet("from 20", [ITEM], [YEAR], filters=FROM_20),
-    # Refused, because the result would be a guess:
     "lines of a list": made("lines of a list", [ITEM], [], hide("line", low=1, high=2)),
+    # Refused, because the result would be a guess:
     "unique with ties": made("unique with ties", [ITEM], [], hide("unique", "true")),
     "after a total": made("after a total", [ITEM], [], TOP2, filters=FROM_20),
     "another direction": made("another direction", [ITEM], [YEAR], hide("place", low=1, high=1, direction="Pane")),
 }
-REFUSED = list(SHEETS)[10:]
+REFUSED = list(SHEETS)[11:]
 
 
 def book(folder: Path) -> Path:
@@ -91,6 +91,7 @@ def test_the_filter_keeps_what_passes(done):
     assert rows(done, "third to fifth") == [("c", 40), ("d", 40), ("e", 5)]
     assert rows(done, "all but the largest") == [("b", 50), ("c", 40), ("d", 40), ("e", 5)]
     assert rows(done, "through another") == [("c", 40), ("d", 40), ("e", 5)]
+    assert rows(done, "lines of a list") == [("a", 60), ("b", 50)]
     assert rows(done, "names only") == [("a",), ("b",)]
 
 

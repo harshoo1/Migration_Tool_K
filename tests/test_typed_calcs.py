@@ -73,19 +73,19 @@ SHEETS = {
     "size behind": behind("size", "size behind"),
     "filled behind": behind("filled", "filled behind"),
     "unique behind": behind("in unique 2", "unique behind"),
+    "place along text": sheet("place along text", [ITEM], calc=TYPED.format("Columns"), column="place"),
+    "running along text": sheet("running along text", [ITEM], calc=TYPED.format("Columns"), column="middle"),
     # Refused, because the result would be a guess:
     **{n: items(n) for n in ("five unique", "nested", "median", "row field")},
-    "place along text": sheet("place along text", [ITEM], calc=TYPED.format("Columns"), column="place"),
     "size with a gap": grid("size", "size with a gap", filters=""),
     "filled with a gap": grid("filled", "filled with a gap", filters=""),
     "size behind, by year": behind("size", "size behind, by year", [YEAR]),
     "past only": grid("past only"),
-    "running along text": sheet("running along text", [ITEM], calc=TYPED.format("Columns"), column="middle"),
     "running with a gap": grid("middle", "running with a gap", filters=""),
     "around missing months": sheet("around missing months", [], [MONTH], TYPED.format("Rows"), only("c"), "around"),
     "place with a gap": grid("place", "place with a gap", filters=""),
 }
-REFUSED = list(SHEETS)[29:]
+REFUSED = list(SHEETS)[31:]
 
 
 def book(folder: Path) -> Path:
@@ -135,6 +135,11 @@ def test_windows_that_depend_on_the_row(done):
     assert by_year(done, "around") == {"a": [30, 60, 50], "b": [35, 50, 20], "c": [20, 40, 30], "d": [40, 40, 0]}
     assert by_year(done, "still to come") == {"a": [50, 30, 0], "b": [20, 15, 0], "c": [30, 20, 0], "d": [0, 0, 0]}
     assert by_year(done, "since first") == {"a": [10, 30, 60], "b": [30, 35, 50], "c": [10, 20, 40], "d": [40, 40, 40]}
+
+
+def test_along_names(done):
+    assert values(done, "place along text") == {"a": 14, "b": 123, "c": 232, "d": 341, "e": 450}
+    assert values(done, "running along text") == {"a": 30, "b": 85, "c": 130, "d": 170, "e": 192.5}
 
 
 def test_running_over_missing_months(done):

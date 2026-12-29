@@ -42,14 +42,14 @@ SHEETS = {
     "running": sheet("running", [YEAR], [KIND], RUNNING.format("Rows")),
     "pie": sheet("pie", [], [], pct("Rows"), f"<color column='[d].[{KIND}]'/><wedge-size column='[d].[sum:Sales:qk]'/>", "Pie"),
     "bins": sheet("bins", ["none:bin:ok"], [], pct("Rows"), "<text column='[d].[sum:Sales:qk]'/>"),
-    # Refused, because the result would be a guess:
     "running text": sheet("running text", [YEAR], [KIND], RUNNING.format("Columns")),
+    # Refused, because the result would be a guess:
     "difference": sheet("difference", [YEAR], [KIND], "<table-calc ordering-type='Rows' type='Difference'/>"),
     "in pane": sheet("in pane", [YEAR], [KIND], pct("Pane")),
     "two steps": sheet("two steps", [YEAR], [KIND], pct("Rows") * 2),
     "split by colour": sheet("split by colour", [YEAR], ["tc"], pct("Rows"), f"<color column='[d].[{KIND}]'/>", "Line"),
 }
-REFUSED = ["running text", "difference", "in pane", "two steps", "split by colour"]
+REFUSED = ["difference", "in pane", "two steps", "split by colour"]
 
 
 def book(folder: Path) -> Path:
@@ -96,6 +96,10 @@ def test_percent_of_total_directions(done):
 
 def test_running_total_restarts_for_each_row(done):
     assert numbers(done, "running") == {("2020", "a"): 10, ("2021", "a"): 30, ("2022", "a"): 60, ("2020", "b"): 30, ("2022", "b"): 40}
+
+
+def test_running_total_along_names(done):
+    assert numbers(done, "running text") == {("2020", "a"): 10, ("2020", "b"): 40, ("2021", "a"): 20, ("2022", "a"): 30, ("2022", "b"): 40}
 
 
 def test_pie_share(done):
