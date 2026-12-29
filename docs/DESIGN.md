@@ -60,7 +60,8 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 ## How table calculations and bins are converted
 
 - **Percent of total** and **running total** are converted when it is certain which fields they run along: the sheet's rows, columns, whole table, or named fields. A running total must follow a number or a date.
-- A sheet is refused when the direction is unclear, for example across a chart that is also split by colour, or when the visual does not show the same fields.
+- Percent of total on **stacked bars**: the colour counts along with the axis, so "down" on a sheet with nothing on Rows gives 100% for each bar.
+- A sheet is refused when the direction is unclear, for example on lines split by colour, or when the visual does not show the same fields.
 - **Blends.** The first source listed on a sheet is the primary one and decides which rows show. A total of the second source is worked out by itself, for the values of the linking fields on the sheet (`TREATAS`). Fields that are not linked do not filter it, as in Tableau. Links are refused if their values differ only by case, or are empty on both sides.
 - **Maps** become Azure Maps visuals, as dots or as coloured areas. Several place fields are joined into one, such as "Madrid, Spain", so that each dot stays one row. Power BI finds places by name itself, so every such sheet is marked "Check".
 - **Bins** become columns. A bin sized by a parameter is fixed at the saved size, and the sheet is marked "Check".

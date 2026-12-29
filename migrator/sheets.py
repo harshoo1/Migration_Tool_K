@@ -563,12 +563,16 @@ class SheetConverter:
             along = [i for i in every if self.instance_name(i) in c.along]
             if len(along) != len(c.along):
                 raise Unsupported("a table calculation along a field that is not on the sheet")
-        elif marks:
-            if rows or cols:
-                raise Unsupported("a table calculation on a sheet that is also split by colour or detail")
+        elif marks and not rows + cols:
             every = along = marks
         else:
             every = rows + cols
+            if marks:  # the parts of a stacked bar count along with the axis, see docs/DECISIONS.md. For other charts this is not known
+                coloured = {e for t, e in self.ws.encodings if t == "color"}
+                dated = any(self.m.fields.type(i.ds, F.Ref(i.column)) in ("date", "datetime") for i in every)
+                if c.kind != "PctTotal" or not set(marks) <= coloured or not (set(self.ws.marks) == {"Bar"} or set(self.ws.marks) <= {"Bar", "Automatic"} and not dated):
+                    raise Unsupported("a table calculation on a sheet that is also split by colour or detail")
+                every, rows, cols = every + marks, rows + marks, cols + marks
             along = {"Rows": cols, "Columns": rows, "Table": every}.get(c.direction)
             if along is None:
                 raise Unsupported("a table calculation that restarts in each pane or cell")

@@ -47,7 +47,7 @@ SHEETS = {
     "difference": sheet("difference", [YEAR], [KIND], "<table-calc ordering-type='Rows' type='Difference'/>"),
     "in pane": sheet("in pane", [YEAR], [KIND], pct("Pane")),
     "two steps": sheet("two steps", [YEAR], [KIND], pct("Rows") * 2),
-    "split by colour": sheet("split by colour", [YEAR], ["tc"], pct("Rows"), f"<color column='[d].[{KIND}]'/>"),
+    "split by colour": sheet("split by colour", [YEAR], ["tc"], pct("Rows"), f"<color column='[d].[{KIND}]'/>", "Line"),
 }
 REFUSED = ["running text", "difference", "in pane", "two steps", "split by colour"]
 

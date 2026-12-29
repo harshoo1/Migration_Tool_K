@@ -8,7 +8,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
 - On 12 real dashboards from Tableau Public, 196 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 121 (78%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 122 (78%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -82,7 +82,7 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 | Dashboard | First run | Now |
 |---|---|---|
 | E-Commerce (Software) Sales Dashboard | 26 of 48 | 37 of 48 |
-| Game Log Dashboard | 16 of 26 | 21 of 26 |
+| Game Log Dashboard | 16 of 26 | 22 of 26 |
 | Global Software Retail Analytics | 0 of 56 | 54 of 56 |
 | Jump Plots, no table calculations | 0 of 5 | 0 of 5 |
 | Online Retail Dashboard | 6 of 21 | 9 of 21 |
