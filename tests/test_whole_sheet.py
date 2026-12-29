@@ -148,7 +148,7 @@ def book(folder: Path, formulas=FORMULAS, sheets=SHEETS, tables=TABLES) -> Path:
 </datasource><datasource name='d' caption='D'><connection class='federated'><named-connections>{named}</named-connections>
 <metadata-records>{records}</metadata-records></connection>{columns}
 <_.fcp.X.true...object-graph><objects>{relations}</objects><relationships>{links}</relationships></_.fcp.X.true...object-graph>
-</datasource></datasources><worksheets>{''.join(sheets.values())}</worksheets></workbook>""")
+</datasource></datasources><worksheets>{''.join(sheets.values())}</worksheets></workbook>""", encoding="utf-8")
     return twb
 
 
