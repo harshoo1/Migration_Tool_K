@@ -1,0 +1,91 @@
+{
+ "sheets": [
+  {
+   "sheet": "no order",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "largest first",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "from the axis",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "by hand",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "by a hidden total",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "backwards",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "table",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "table by hand",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "two orders",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "two fields",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

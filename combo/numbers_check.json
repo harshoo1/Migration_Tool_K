@@ -1,0 +1,75 @@
+{
+ "sheets": [
+  {
+   "sheet": "bars and line",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "one scale",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "line first",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "automatic bars",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "automatic line",
+   "case": "",
+   "rows": 4,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "coloured",
+   "case": "",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "on its side",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "two areas",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

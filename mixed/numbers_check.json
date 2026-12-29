@@ -1,0 +1,147 @@
+{
+ "sheets": [
+  {
+   "sheet": "pure",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with row",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "no keys",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "longer",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "share",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "middle",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "pure by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with row by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "no keys by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "longer by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "share by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "middle by year",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "longer by item",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "pure of three",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "longer of three",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "pure in 2020",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "share in 2020",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

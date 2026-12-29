@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "a") || EXACT('D'[Item], "b") || EXACT('D'[Item], "c") || EXACT('D'[Item], "d"))),
+    "Average Sales 0", [Average line of Sum of Sales]
+)
