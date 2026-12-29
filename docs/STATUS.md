@@ -7,7 +7,7 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 159 of 250 sheets convert. The rest are listed as not converted, with the reason.
+- On 12 real dashboards from Tableau Public, 169 of 250 sheets convert. The rest are listed as not converted, with the reason.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases

@@ -10,13 +10,13 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group A: table calculations (`sheets.py`, `formula.py`, `to_dax.py`)
 
-**19. Calculations along text in a fixed order.** 10 sheets of Supply chain, all alone. A percent difference between two text values ("Last 7 Days" and "Previous 7 Days") whose order is set by hand (`manual-sort`). The order must become a number both tools share.
-
 **20. Table calculations on sheets with a field on Colour or Detail.** 6 sheets in 3 dashboards, 4 alone, two of them because of a filter. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
 
 **22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 5 sheets in 3 dashboards, 4 alone. Both tools must put the text in the same order: find out how Tableau sorts text (upper case, accents, punctuation) and refuse values where the order is not certain. These sheets are also filtered by a parameter, which `calc_part` refuses for row counts.
 
 **23. Table calculations with their own sort order.** `<sort using=…>` inside `<table-calc>`: a row number that follows a total. 6 sheets of Northwind, none alone.
+
+**24. Show the order that was set by hand.** Calculations already follow a `manual-sort` (`Worksheet.orders`), but the visual still sorts the text its own way and the report only says to check it. It needs a sort column in the model.
 
 **21. More typed table calculations.** WINDOW_MEDIAN, RUNNING_SUM inside a formula, and one table calculation inside another. The Email Marketing flow chart uses them, but also needs polygons.
 

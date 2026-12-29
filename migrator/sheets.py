@@ -17,7 +17,7 @@ from .data import quote
 from .fields import rank_style, typed_calc, typed_part
 from .model import Instance, TableCalc, TextRun, Worksheet
 from .semantic import DATE_PARTS, DATE_TRUNCS, Model, fixed_bin
-from .to_dax import SUNDAY, ToDax, Unsupported, quote_column, quote_table
+from .to_dax import SUNDAY, ToDax, Unsupported, quote_column, quote_table, text
 from .to_sql import ToSql
 from .workbook import FIELD, ROWS_OF, bare
 
@@ -461,24 +461,25 @@ class SheetConverter:
         else:
             d = along[0]
             self.one_order(along)
+            now, at = self.place_of(d)
             if c.kind == "CumTotal":
                 if not adds:
                     raise Unsupported("a running total of something other than a sum or count")
-                dax = (f"VAR _last = MAX({d.ref})\nRETURN\n    IF(NOT ISBLANK({b}), "
-                       f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {d.ref} <= _last)))")
+                dax = (f"VAR _last = {now}\nRETURN\n    IF(NOT ISBLANK({b}), "
+                       f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {at} <= _last)))")
                 name = f"Running total {base.label}"
             else:
                 if self.gates:
                     raise Unsupported("a moving calculation on a sheet filtered by a parameter")
                 self.no_gaps(base, d, rest, nulls=c.kind != "WindowTotal")
                 table = quote_table(base.table)
-                steps = (f"VAR _now = MAX({d.ref})\n"
+                steps = (f"VAR _now = {now}\n"
                          f"VAR _axis = FILTER(ALLSELECTED({d.ref}), NOT ISEMPTY(CALCULATETABLE({table})))\n")
                 if c.kind == "WindowTotal":
                     size = c.window[1] - c.window[0] + 1
-                    steps += f"VAR _window = TOPN({1 - c.window[0]}, FILTER(_axis, {d.ref} <= _now), {d.ref}, DESC)\n"
+                    steps += f"VAR _window = TOPN({1 - c.window[0]}, FILTER(_axis, {at} <= _now), {at}, DESC)\n"
                     if c.window[1]:
-                        steps += (f"VAR _after = TOPN({c.window[1]}, FILTER(_axis, {d.ref} > _now), {d.ref}, ASC)\n"
+                        steps += (f"VAR _after = TOPN({c.window[1]}, FILTER(_axis, {at} > _now), {at}, ASC)\n"
                                   "VAR _rows = UNION(_window, _after)\n")
                     rows = "_rows" if c.window[1] else "_window"
                     x = {"Sum": "SUMX", "Avg": "AVERAGEX", "Min": "MINX", "Max": "MAXX"}[c.fn]
@@ -487,14 +488,14 @@ class SheetConverter:
                     name = f"Moving {c.fn.lower()} {base.label}"
                 else:
                     back = -c.window[0]
-                    steps += (f"VAR _past = TOPN({back}, FILTER(_axis, {d.ref} < _now), {d.ref}, DESC)\n"
-                              f"VAR _then = IF(COUNTROWS(_past) = {back}, CALCULATE({b}, TOPN(1, _past, {d.ref}, ASC)))\n"
+                    steps += (f"VAR _past = TOPN({back}, FILTER(_axis, {at} < _now), {at}, DESC)\n"
+                              f"VAR _then = IF(COUNTROWS(_past) = {back}, CALCULATE({b}, TOPN(1, _past, {at}, ASC)))\n"
                               f"VAR _change = IF(ISBLANK({b}) || ISBLANK(_then), BLANK(), {b} - _then)\n")
                     dax = steps + "RETURN\n    " + ("_change" if c.kind == "Difference" else "DIVIDE(_change, ABS(_then))")
                     name = f"{'Difference' if c.kind == 'Difference' else 'Percent difference'} {base.label}"
                     fmt = "p0.00%" if c.kind == "PctDiff" else fmt
         spec = (c.kind, tuple(f.ref for f in along), tuple(f.ref for f in rest), c)
-        key = ("quick", replace(c, along=(), direction=""), base.name, spec[1], title)
+        key = ("quick", replace(c, along=(), direction=""), base.name, spec[1], title, self.hand_orders(along))
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, title or name, dax, fmt, base.table)
         return Field(base.table, self.m.by_key[key], True, title or name, "real", i.column, base.sql, base.homes, calc=spec)
@@ -557,7 +558,7 @@ class SheetConverter:
         dax = t.wrap(f"IF(ISEMPTY({quote_table(table)}), BLANK(), {t.agg(node)})")
         for n in t.notes:
             self.v.check(n)
-        key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), tuple(self.gates))
+        key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), tuple(self.gates), self.hand_orders(along))
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, col.caption, dax, col.fmt, table)
         sql = self.sql(node) if all(f.sql for f in bases) else None
@@ -598,22 +599,53 @@ class SheetConverter:
                 self.v.must_hold.append((f"SELECT count(*) = 0 FROM (SELECT v FROM {self.cells(f, along + rest)} WHERE v IS NOT NULL GROUP BY {by} HAVING count(*) > 1) AS t",
                                          "A rank has ties, and Tableau does not say which comes first."))
             return f"({self.rank_dax(TableCalc('Rank', '', rank=f'{style},{direction}'), f.ref, along)})", rank_sql(style, direction, v, "{part} ")
-        d = along[0].ref
+        now, d = self.place_of(along[0])
         if kind == "LOOKUP":
             if step == 0:
                 return f.ref, v
             side, far, near = ("<", "DESC", "ASC") if step < 0 else (">", "ASC", "DESC")
-            dax = (f"(VAR _now = MAX({d}) VAR _steps = TOPN({abs(step)}, FILTER({rows}, {d} {side} _now), {d}, {far}) "
+            dax = (f"(VAR _now = {now} VAR _steps = TOPN({abs(step)}, FILTER({rows}, {d} {side} _now), {d}, {far}) "
                    f"RETURN IF(COUNTROWS(_steps) = {abs(step)}, CALCULATE({f.ref}, TOPN(1, _steps, {d}, {near}))))")
             return dax, f"{'lag' if step < 0 else 'lead'}({v}, {abs(step)}) OVER ({{part}} {{order}})"
-        before = f"(VAR _now = MAX({d}) RETURN COUNTROWS(FILTER({rows}, {d} <= _now)))"
+        before = f"(VAR _now = {now} RETURN COUNTROWS(FILTER({rows}, {d} <= _now)))"
         place = "row_number() OVER ({part} {order})"
         return {"INDEX": (before, place), "FIRST": (f"(1 - {before})", f"(1 - {place})"),
                 "LAST": (f"(COUNTROWS({rows}) - {before})", f"(count(*) OVER ({{part}}) - {place})")}[kind]
 
+    def by_hand(self, d: Field) -> list[str] | None:
+        """The values of a text field in the order that was set by hand."""
+        if d.kind != "string":
+            return None
+        return next((v for i, v in self.ws.orders if i and i.ds == self.ds and i.column == d.column and i.derivation == "None"), None)
+
+    def hand_orders(self, along: list[Field]) -> tuple:
+        return tuple(tuple(self.by_hand(f) or ()) for f in along)
+
+    def place_of(self, d: Field) -> tuple[str, str]:
+        """DAX for where the current cell, and any row of the field, stands in the order."""
+        order = self.by_hand(d)
+        if order is None:
+            return f"MAX({d.ref})", d.ref
+        arms = ", ".join(f"{text(v)}, {n + 1}" for n, v in enumerate(order))
+        return f"MAXX(VALUES({d.ref}), SWITCH({d.ref}, {arms}))", f"SWITCH({d.ref}, {arms})"
+
+    def place_sql(self, d: Field, column: str) -> str:
+        order = self.by_hand(d)
+        if order is None:
+            return column
+        arms = " ".join("WHEN '" + v.replace("'", "''") + f"' THEN {n + 1}" for n, v in enumerate(order))
+        return f"(CASE {column} {arms} END)"
+
     def one_order(self, along: list[Field]) -> None:
         """A calculation that goes from row to row needs one field with an order both tools share."""
         d, col = along[0], self.m.fields.column(self.ds, along[0].column)
+        order = self.by_hand(d)
+        if order and len(along) == 1 and not col.aliases:
+            if len({v.lower().rstrip() for v in order}) != len(order):
+                raise Unsupported("an order set by hand whose values differ only by upper or lower case")
+            self.v.must_hold.append((f"SELECT count(*) = 0 FROM {self.cells(None, [d])} WHERE {self.place_sql(d, 'k0')} IS NULL",
+                                     "A calculation follows an order set by hand, and some values are not in it."))
+            return
         if len(along) > 1 or d.kind not in ("integer", "real", "date", "datetime") or col.aliases:
             raise Unsupported("a running or moving calculation along text or along several fields, because the order can differ")
         if self.ws.sorted or col.sorted:
@@ -749,6 +781,10 @@ class SheetConverter:
         if i.table_calc:  # worked out last, so made after all other filters are read
             self.calc_filters.append(f)
             return
+        shown = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]
+        if f.hidden and any(x.table_calc for x in shown + [x.field for x in self.ws.filters]):
+            self.calc_filters.append(f)
+            return
         bad = None if self.m.fields.blends(i.ds, F.Ref(i.column)) else self.m.blocked(i.ds, F.Ref(i.column))
         if bad:
             raise Unsupported(f"[{bad}] could not be converted")
@@ -799,8 +835,12 @@ class SheetConverter:
         col = self.m.fields.column(i.ds, i.column)
         if self.gates and ((f.kind == "in" and None in f.values) or (f.kind == "notin" and None not in f.values)):
             raise Unsupported(f"a filter that keeps empty values of [{col.caption}], on a sheet filtered by a parameter")
-        value = self.quick_calc(i)
-        node = condition(F.Given(value.ref, "", value.kind), f, value.kind)
+        if f.hidden and i not in self.ws.rows + self.ws.cols:
+            raise Unsupported(f"hidden values of [{col.caption}], which is not on an axis")
+        value = self.field(i) if f.hidden else self.quick_calc(i)
+        if value is None:
+            raise Unsupported(f"the field [{col.caption}] was not converted")
+        node = condition(F.Given(value.ref if value.measure else f"SELECTEDVALUE({value.ref})", "", value.kind), f, value.kind)
         key = ("keep", value.ref, node)
         if key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
@@ -1422,7 +1462,7 @@ class SheetConverter:
                 if kind == "Composed":
                     value = f.sql.replace("{part}", f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)}" if part else "")
                     order = next((k for k, d in dims if d.ref in along), 0)
-                    value = value.replace("{order}", f"ORDER BY b.c{order}")
+                    value = value.replace("{order}", f"ORDER BY {self.place_sql(fields[order], f'b.c{order}')}")
                     for k in range(len(f.calc[4])):
                         value = value.replace(f"{{b{k}}}", f"b.x{n}_{k}")
                 elif kind == "PctTotal":
@@ -1432,7 +1472,7 @@ class SheetConverter:
                 else:
                     restart = f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)} " if part else ""
                     order = next(k for k, d in dims if d.ref in along)
-                    over = f"{restart}ORDER BY b.c{order} NULLS FIRST"
+                    over = f"{restart}ORDER BY {self.place_sql(fields[order], f'b.c{order}')} NULLS FIRST"
                     if kind == "CumTotal":
                         value = f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({over} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END"
                     elif kind == "WindowTotal":

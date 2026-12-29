@@ -133,6 +133,7 @@ class Filter:
     detail: str = ""
     top: tuple[str, str] | None = None  # (how many, formula they are ordered by), for kind top
     context: bool = False
+    hidden: bool = False  # Tableau's Hide: not shown, but calculations still count it
 
 
 @dataclass
@@ -163,6 +164,7 @@ class Worksheet:
     has_map: bool = False  # Tableau draws a map behind the marks
     names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
     uneven: set[Instance] = field(default_factory=set)  # fields on the marks of some axes, but not of all
+    orders: list[tuple[Instance, list[str]]] = field(default_factory=list)  # values of a field in the order set by hand
     same_scale: bool = False  # Tableau keeps its two axes at the same scale
 
 

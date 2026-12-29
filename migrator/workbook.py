@@ -341,6 +341,9 @@ class _Reader:
         f = self.filter(x, known)
         if f:
             f.context = x.get("context") == "true"
+            f.hidden = x.get("kind") == "hide"
+            if x.get("kind") not in (None, "hide"):
+                return Filter(f.field, "unsupported", detail=f"a filter of the kind '{x.get('kind')}'")
         return f
 
     def action_filter(self, f, known) -> Filter:
@@ -406,6 +409,12 @@ class _Reader:
             for k, v in sheet.colors.items()}
         if any("sort" in str(e.tag) and e.tag != "natural-sort" for e in t.find("view").iter()):
             sheet.sorted = True
+            sorts = [e for e in t.find("view").iter() if "sort" in str(e.tag) and e.get("column")]
+            for e in sorts:
+                values = [unquote(b.text) for b in e.findall("dictionary/bucket")]
+                alone = [x.get("column") for x in sorts].count(e.get("column")) == 1
+                if e.tag == "manual-sort" and alone and e.get("direction") == "ASC" and values and None not in values:
+                    sheet.orders.append((self.field(e.get("column"), known), values))
             self.issue("check", name, "This sheet has a custom sort order. Check the order in Power BI.")
         return sheet
 
