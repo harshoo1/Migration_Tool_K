@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "place 1", [place]
+)

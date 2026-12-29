@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "pay 0", [pay (2)]
+)

@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "Percent of total Sales 1", [Percent of total Sales]
+)

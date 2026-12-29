@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Date (Month)],
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "c"))),
+    "Sales 1", [Sum of Sales],
+    "middle 2", [middle (2)]
+)

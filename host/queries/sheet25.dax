@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    TREATAS({2023}, 'Year'[Year]),
+    "per boss cy 1", [Sum of per boss cy]
+)

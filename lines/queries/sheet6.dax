@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "Max Sales 0", [Max line of Sum of Sales]
+)
