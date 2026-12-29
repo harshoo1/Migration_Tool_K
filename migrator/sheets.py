@@ -1152,8 +1152,15 @@ class SheetConverter:
         if series and marks != {"Pie"}:  # a second pie is the hole of a ring
             if series[0] in self.ws.uneven and series[0] not in dims + other and not adds:
                 v.manual("Tableau splits only some of its marks by colour, and Power BI would split all of them.")
-            if len(set(measures)) > 1:
+            if len(set(measures)) > 1 and series[0] in other:
+                series = []  # the small multiples already split it
+                v.looks.append("The parts of this chart are not coloured differently.")
+            elif len(set(measures)) > 1 and not other and series[0] not in dims:
+                other, series = series, []  # a Power BI chart with a legend takes only one number
+                v.looks.append("Tableau splits this chart by colour. Power BI shows one small chart for each.")
+            elif len(set(measures)) > 1:
                 v.manual("It shows several numbers, each split by colour. A Power BI chart can split only one.")
+                series = []
         nested = len(category) < len(dims)  # the colour is also an axis level: side by side bars
         dated = any(i.derivation in DATE_PARTS or i.derivation in DATE_TRUNCS or
                     self.m.fields.type(i.ds, F.Ref(i.column)) in ("date", "datetime") for i in category)

@@ -31,13 +31,15 @@ SHEETS = {
     "same scale": chart("same scale", [("Bar", SUM, ""), ("GanttBar", TARGET, "")], [SUM, TARGET], style=SAME),
     "ticks": chart("ticks", [("GanttBar", SUM, "")], [SUM]),
     "one colour of bars": chart("one colour of bars", [("Bar", SUM, COLOR)], [SUM]),
+    "two numbers by colour": chart("two numbers by colour", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], [SUM, BIG]),
+    "two numbers, colour on the rows": chart("two numbers, colour on the rows", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], [ITEM, SUM, BIG]),
     # Refused, because the numbers or the picture would be wrong:
     "real gantt": chart("real gantt", [("GanttBar", SUM, f"<size column='[d].[{TARGET}]'/>")], [SUM]),
     "colour on the bars only": chart("colour on the bars only", [("Bar", SUM, COLOR), ("GanttBar", BIG, "")], [SUM, BIG]),
     "colour on the line only": chart("colour on the line only", [("Line", BIG, COLOR), ("Circle", BIG, "")], [BIG, BIG]),
-    "two numbers by colour": chart("two numbers by colour", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], [SUM, BIG]),
+    "two numbers, two splits": chart("two numbers, two splits", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], ["tmn:Date:ok", SUM, BIG]),
 }
-REFUSED = list(SHEETS)[4:]
+REFUSED = list(SHEETS)[6:]
 
 
 def book(folder: Path) -> Path:
@@ -64,6 +66,17 @@ def test_target_line_keeps_both_numbers(done):
     assert rows(done, "bar and target") == (["Year", "Sales", "target"], [["2020", "95", "190"], ["2021", "35", "70"], ["2022", "65", "130"]])
     assert rows(done, "ticks")[1] == [["2020", "95"], ["2021", "35"], ["2022", "65"]]
     assert len(rows(done, "one colour of bars")[1]) == 14
+
+
+def test_several_numbers_by_colour_become_small_charts(done):
+    head, found = rows(done, "two numbers by colour")
+    assert head == ["Year", "Sales", "largest", "Item"] and ["2020", "10", "10", "a"] in found and len(found) == 14
+    assert sorted(rows(done, "two numbers, colour on the rows")[1]) == found
+    for file in done[0].rglob("visual.json"):
+        text = file.read_text(encoding="utf-8")
+        if "'two numbers" in text:
+            state = json.loads(text)["visual"]["query"]["queryState"]
+            assert "Rows" in state and "Series" not in state
 
 
 def test_synchronized_axes_are_one_axis(done):
