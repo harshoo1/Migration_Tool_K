@@ -32,6 +32,7 @@ Newest last. Add a line when something is decided, or when a mistake taught some
 - **Tutorials contradict each other** on such details. Only Tableau's help and real files count.
 - **"Converted" has been wrong before.** Sheets with nothing on them were once reported as converted. Read the generated output, not only the counts.
 - **Top N comes before other filters** in Tableau, and FIXED comes before dimension filters ([order of operations](https://help.tableau.com/current/pro/desktop/en-us/order_of_operations.htm)). Power BI applies all of them together.
+- **A filter on a measure works on whole rows of a matrix** in Power BI, not on its cells ([SQLBI](https://www.sqlbi.com/articles/applying-a-measure-filter-in-power-bi/)). Our filters on totals were wrong there until 2026-12-29, and the numbers check could not see it, because its query tests every cell. Sources also disagree on whether ALLSELECTED sees such a filter. So in both cases the filter goes inside the measures.
 - **Two tables can sort text by different rules** (for example `en_US_CI` and `binary`). Hyper then refuses to join them until both use `COLLATE "binary"`.
 - **Tableau accepts one-word field names without brackets**, as in `Party+[Gender]`.
 - **Fields of a formula can be missing or unconverted.** Check `Model.blocked` before using one, or the measure names something that does not exist.

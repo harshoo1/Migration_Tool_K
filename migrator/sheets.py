@@ -139,10 +139,14 @@ class SheetConverter:
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home = [], ""
+        self.calc_filters: list = []  # filters on table calculations, as the workbook has them
+        self.keeps: list[Field] = []  # measures that are 1 where a total passes its filter
+        self.calc_keeps: list[tuple[Field, object]] = []  # filtered table calculations, and the filter of each
         self.filters()
         self.make_total_filters()
         self.layout()
         self.title()
+        self.hide_rows()
         if not v.fields() and v.status != "manual":
             v.manual("Nothing on this sheet could be shown in Power BI.")
         self.calcs_fit()
@@ -668,18 +672,18 @@ class SheetConverter:
                 if not i.special and i.ds == self.ds and i.column == f.column and not self.is_measure(i)
                 and self.field(i).ref == f.ref]
 
-    def unique_ranks(self, sql: str) -> None:
+    def unique_ranks(self, sql: str, fields: list[Field]) -> None:
         """A rank without ties is only certain when no two numbers are equal."""
-        for n, f in enumerate(self.v.fields()):
+        for n, f in enumerate(fields):
             if f.calc and f.calc[3].rank.startswith("Unique"):
-                part = [f"c{k}" for k, d in enumerate(self.v.fields()) if d.ref in f.calc[2]]
+                part = [f"c{k}" for k, d in enumerate(fields) if d.ref in f.calc[2]]
                 self.v.must_hold.append((f"SELECT count(*) = 0 FROM (SELECT c{n} FROM ({sql}) AS r WHERE c{n} IS NOT NULL GROUP BY {', '.join(part + [f'c{n}'])} HAVING count(*) > 1) AS t",
                                          "A rank has ties, and Tableau does not say which comes first."))
 
     def calcs_fit(self) -> None:
         """A table calculation is right only if the visual shows exactly the fields it was built for."""
         shown = {f.ref for f in self.v.fields() if not f.measure}
-        for f in self.v.fields():
+        for f in self.v.fields() + [k for k, _ in self.calc_keeps]:
             if f.calc and set(f.calc[1]) | set(f.calc[2]) != shown and self.v.status != "manual":
                 self.v.manual("A table calculation runs over fields that this visual does not show.")
 
@@ -739,8 +743,9 @@ class SheetConverter:
             col = self.m.wb.datasources[i.ds].columns.get(i.column)
             raise Unsupported(f"{f.detail} on [{col.caption if col else i.column}]")
         col = self.m.fields.column(i.ds, i.column)
-        if i.table_calc:
-            raise Unsupported(f"a table calculation on [{col.caption}]")
+        if i.table_calc:  # worked out last, so made after all other filters are read
+            self.calc_filters.append(f)
+            return
         bad = None if self.m.fields.blends(i.ds, F.Ref(i.column)) else self.m.blocked(i.ds, F.Ref(i.column))
         if bad:
             raise Unsupported(f"[{bad}] could not be converted")
@@ -776,8 +781,51 @@ class SheetConverter:
             try:
                 f = self.gated(F.If(((node, F.Lit(1, "integer")),), None), f"Filter on {col.caption}", "keep", "integer")
                 self.v.filters.append(VisualFilter(f, "total"))
+                self.keeps.append(f)
             except (Unsupported, F.FormulaError) as e:
                 self.v.manual(f"A filter was not converted: {e}.")
+        for f in self.calc_filters:
+            try:
+                self.v.filters.append(VisualFilter(self.calc_filter(f), "total"))
+            except (Unsupported, F.FormulaError) as e:
+                self.v.manual(f"A filter was not converted: {e}.")
+
+    def calc_filter(self, f) -> Field:
+        """A measure that is 1 where a table calculation passes. Tableau hides the others after everything is worked out."""
+        i = f.field
+        col = self.m.fields.column(i.ds, i.column)
+        if self.gates and ((f.kind == "in" and None in f.values) or (f.kind == "notin" and None not in f.values)):
+            raise Unsupported(f"a filter that keeps empty values of [{col.caption}], on a sheet filtered by a parameter")
+        value = self.quick_calc(i)
+        node = condition(F.Given(value.ref, "", value.kind), f, value.kind)
+        key = ("keep", value.ref, node)
+        if key not in self.m.by_key:
+            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
+            test = t.agg(F.If(((node, F.Lit(1, "integer")),), None))
+            self.m.add_measure(self.ds, key, f"Filter on {col.caption}", f"IF(ISEMPTY({quote_table(value.table)}), BLANK(), {test})", table=value.table)
+        self.calc_keeps.append((value, f))
+        return Field(value.table, self.m.by_key[key], True, "keep", "integer", i.column, homes=value.homes)
+
+    def hide_rows(self) -> None:
+        """Empty the numbers a filter removes, where a filter on the visual would give a different result.
+
+        In a matrix Power BI applies such a filter to whole rows, not to cells. And it can change what
+        the table calculations of the visual run over. A cell without any number is not shown.
+        """
+        v, keeps = self.v, [f.field for f in self.v.filters if f.kind == "total"]
+        if not keeps or not (v.type == "pivotTable" or any(f.calc for f in v.fields())):
+            return
+        v.filters = [f for f in v.filters if f.kind != "total"]
+        test = " && ".join(f"{k.ref} = 1" for k in keeps)
+
+        def shown(f: Field) -> Field:
+            key = ("shown", f.ref, test)
+            if key not in self.m.by_key:
+                self.m.add_measure(self.ds, key, f"{f.name} (filtered)", f"IF({test}, {f.ref})", self.m.formats.get(f.name), f.table)
+            return replace(f, name=self.m.by_key[key])
+        v.roles = {role: [shown(f) if f.measure else f for f in fs] for role, fs in v.roles.items()}
+        if v.gradient and v.gradient.measure:
+            v.gradient = shown(v.gradient)
 
     def top(self, f, col) -> None:
         """Keep the N values with the largest total.
@@ -1214,7 +1262,7 @@ class SheetConverter:
         fields = self.v.fields()
         dims = frozenset().union(*(f.homes for f in fields if not f.measure))
         by = dims | {h for h, no_blanks in self.filter_homes if not no_blanks}
-        measured = frozenset().union(*(f.homes for f in fields + [x.field for x in self.v.filters if x.kind == "total"] if f.measure))
+        measured = frozenset().union(*(f.homes for f in fields + self.keeps if f.measure))
         ks = self.m.links.get(self.ds, [])
         try:
             bad = [(m, b) for m in measured for b in by if not links.keeps_rows(ks, m, b)]
@@ -1293,21 +1341,25 @@ class SheetConverter:
     def expected(self) -> None:
         v = self.v
         fields = v.fields()
-        keeps = [f.field for f in v.filters if f.kind == "total"]
-        if keeps and any(f.calc for f in fields):
+        keeps, calcs = self.keeps, fields + [k for k, _ in self.calc_keeps]
+        if keeps and any(f.calc for f in calcs):
             v.manual("It filters on a total and shows a table calculation. Tableau filters first, and that has no rule yet.")
         if v.status == "manual" or not fields:
             v.sql_problem = v.sql_problem or "the sheet is not fully converted"
             return
-        if any(f.sql is None and not f.once for f in fields + keeps) or None in self.where:
+        if any(f.sql is None and not f.once for f in calcs + keeps) or None in self.where:
             v.sql_problem = v.sql_problem or "part of it has no expected-value rule"
             return
-        if self.joins and any(f.calc for f in fields):
+        if self.joins and any(f.calc for f in calcs):
             v.sql_problem = "there is no expected-value rule for a table calculation in a blend"
             return
-        if any(f.calc for f in fields):
-            v.sql = self.calc_sql(fields)
-            self.unique_ranks(v.sql)
+        if any(f.calc for f in calcs):
+            v.sql = self.calc_sql(calcs)
+            self.unique_ranks(v.sql, calcs)
+            if self.calc_keeps:  # last, as in Tableau: the calculations have seen every row
+                t = ToSql(self.m.fields, self.ds, self.params)
+                tests = [t.sql(condition(F.Given("", f"c{n}", k.kind), f, k.kind)) for n, (k, f) in enumerate(self.calc_keeps, len(fields))]
+                v.sql = f"SELECT {', '.join(f'c{n}' for n in range(len(fields)))} FROM ({v.sql}) AS s WHERE {' AND '.join(tests)}"
             return
         every = fields + keeps
         if self.many or any(f.once for f in every):

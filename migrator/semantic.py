@@ -119,6 +119,7 @@ class Model:
         self.names.key_column = self.key_column
         self.formulas: list[Formula] = []
         self.calculated: dict[str, list[dict]] = {}
+        self.formats: dict[str, str | None] = {}  # Tableau's number format of each measure
         self.measures: dict[str, list[dict]] = {}
         self.failed: dict[tuple[str, str], str] = {}
         self.by_key: dict = {("param", p.name): self.names.new_column(self.names.param_tables[p.name], p.caption)
@@ -239,6 +240,7 @@ class Model:
         table = table or (self.names.table_of(ds, key[2]) if key[0] == "calc" else self.names.table(ds))
         final = self.names.new_measure(table, name)
         m = {"name": final, "expression": lines(dax)}
+        self.formats[final] = fmt
         if f := format_string(fmt, "real"):
             m["formatString"] = f
         self.measures.setdefault(table, []).append(m)
