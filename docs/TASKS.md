@@ -21,8 +21,6 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **24. Orders on screen: what is left.** Charts follow an order by hand or by a total. Tables, matrices, legends and the default order of a field do not. They need a sort column in the model. Careful: Power BI then groups by that column too, so `ALLSELECTED` and `REMOVEFILTERS` on the field alone no longer clear it, and a column cannot be sorted by a column made from itself.
 
-**25. Display names in the list of a parameter.** Sheets and titles show the display name ("Revenue"), but the list the reader picks from still shows the stored value ("1"). It needs a second column in the parameter table. 5 of the 12 dashboards use display names.
-
 **21. More typed table calculations.** Running and moving windows inside a formula are done. One inside another is done when all levels have the same settings. Left: levels with different settings, windows that leave out the current row, and WINDOW_MEDIAN (the data engine has no median over a window, so the expected numbers need another way). The Email Marketing flow chart uses them, but also needs polygons.
 
 ## Group B: filters (`workbook.py`, `sheets.py`)

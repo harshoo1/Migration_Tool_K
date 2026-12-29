@@ -81,3 +81,26 @@ def test_a_range_without_limits_removes_only_empty_totals(done):
 
 def test_an_empty_sheet_is_left_out(done):
     assert "nothing" not in done[1]
+
+
+def parameter_table(done):
+    model = json.loads(next(done[0].rglob("model.bim")).read_text(encoding="utf-8"))["model"]
+    return next(t for t in model["tables"] if any(c["name"] == "How many" for c in t["columns"]))
+
+
+def test_the_list_shows_the_names(done):
+    value, name, order = parameter_table(done)["columns"]
+    assert [value["name"], name["name"], order["name"]] == ["How many", "How many name", "How many order"]
+    assert name["sortByColumn"] == order["name"] and value["isHidden"] and order["isHidden"] and "isHidden" not in name
+    slicers = [p.read_text(encoding="utf-8") for p in done[0].rglob("visual.json") if '"slicer"' in p.read_text(encoding="utf-8")]
+    assert any("How many name" in s and "'One'" in s for s in slicers)
+    queries = "".join(p.read_text(encoding="utf-8") for p in (done[0] / "checks").rglob("*.dax"))
+    assert 'TREATAS({"Two"}' in queries and 'TREATAS({"4"}' in queries  # the check on the engine picks by name too
+
+
+def test_names_must_differ():
+    from migrator.model import Parameter
+    p = Parameter("N", "N", "integer", "1", "list", ["1", "2"], {"1": "Same", "2": "same"})
+    assert not p.by_name
+    p.labels["2"] = "Other"
+    assert p.by_name and p.shown("3") == "3"

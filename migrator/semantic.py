@@ -128,6 +128,10 @@ class Model:
         self.failed: dict[tuple[str, str], str] = {}
         self.by_key: dict = {("param", p.name): self.names.new_column(self.names.param_tables[p.name], p.caption)
                              for p in wb.parameters.values()}
+        for p in wb.parameters.values():
+            if p.by_name:
+                for part in ("name", "order"):
+                    self.by_key[(f"param {part}", p.name)] = self.names.new_column(self.names.param_tables[p.name], f"{p.caption} {part}")
         self.done: set[tuple[str, str]] = set()
         self.external: dict[str, object] = {}  # data files written next to the model
 
@@ -438,6 +442,8 @@ class Model:
     def param_filter(self, name: str, value: str) -> str:
         """Picks a parameter value the way its slicer does."""
         p, table = self.wb.parameters[name], self.names.param_tables[name]
+        if p.by_name:
+            return f"TREATAS({{{text(p.shown(value))}}}, {quote_table(table)}{quote_column(self.by_key[('param name', name)])})"
         return f"TREATAS({{{self.param_literal(p, value)}}}, {quote_table(table)}{quote_column(self.by_key[('param', name)])})"
 
     def param_table(self, p) -> dict:
@@ -450,8 +456,15 @@ class Model:
             "name": self.names.param_values[p.name],
             "expression": f"SELECTEDVALUE({quote_table(table)}{quote_column(name)}, {lit})"})
         rows = [[v.strip("#") if kind in ("date", "datetime") else v] for v in values]
-        return self.table(table, [{"name": name, "dataType": DAX_TYPES.get(kind, "string"),
-                                   "sourceColumn": name, "summarizeBy": "none"}], embedded([(name, kind)], rows))
+        cols = [(name, kind)]
+        if p.by_name:  # the list shows the names, in the order of Tableau's list
+            cols += [(self.by_key[("param name", p.name)], "string"), (self.by_key[("param order", p.name)], "integer")]
+            rows = [[*r, p.shown(v), n + 1] for n, (r, v) in enumerate(zip(rows, self.choices(p)))]
+        columns = [{"name": n, "dataType": DAX_TYPES.get(k, "string"), "sourceColumn": n, "summarizeBy": "none"} for n, k in cols]
+        if p.by_name:
+            columns[0]["isHidden"] = columns[2]["isHidden"] = True
+            columns[1]["sortByColumn"] = columns[2]["name"]
+        return self.table(table, columns, embedded(cols, rows))
 
 
 def fixed_bin(wb: Workbook, col) -> str:

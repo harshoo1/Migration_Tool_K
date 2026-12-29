@@ -252,6 +252,9 @@ class Report:
         param = self.wb.parameters[p]
         name = self.m.by_key[("param", p)]
         f = Field(self.m.names.param_tables[p], name, False, param.caption, param.datatype)
+        if param.by_name:
+            f = Field(f.table, self.m.by_key[("param name", p)], False, param.caption, "string")
+            return self.slicer_for(f, param.shown(param.value), single=True)
         return self.slicer_for(f, param.value, single=True)
 
     def slicer_for(self, f: Field, value: str | None, single: bool) -> dict:

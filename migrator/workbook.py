@@ -121,8 +121,8 @@ class _Reader:
             if r is not None:
                 p.range_min, p.range_max, p.range_step = r.get("min"), r.get("max"), r.get("granularity")
             p.labels = {unquote(m.get("value")): m.get("alias") for m in c.findall("members/member") if m.get("alias")}
-            if p.labels:
-                self.issue("check", p.caption, "This parameter shows display names. The converted list shows the stored values.")
+            if p.labels and not p.by_name:
+                self.issue("check", p.caption, "Two values of this parameter have the same display name, so the converted list shows the stored values.")
             self.wb.parameters[p.name] = p
 
     def datasource(self, d) -> None:

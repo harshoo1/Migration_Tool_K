@@ -54,6 +54,15 @@ class Parameter:
     range_max: str | None = None
     range_step: str | None = None
 
+    def shown(self, value: str) -> str:
+        return self.labels.get(value, value.strip("#"))
+
+    @property
+    def by_name(self) -> bool:
+        """True if the reader can pick a value by its display name. Two values with the same name cannot be told apart."""
+        names = [self.shown(v).lower().rstrip() for v in dict.fromkeys([*self.members, self.value])]
+        return self.domain == "list" and bool(self.labels) and len(set(names)) == len(names)
+
 
 @dataclass
 class Table:
