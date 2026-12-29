@@ -12,7 +12,7 @@ How to convert a Tableau dashboard and what to check afterwards.
 3. **Save results in:** choose a folder. On Windows take a short one, such as `C:\pbi`: the results have long paths, and Windows allows 260 characters. Each run gets a new folder there, and nothing is overwritten.
 4. Press **Convert to Power BI** and follow the steps on the screen.
 
-The option **Use Claude Code for formulas no rule covers** works only if Claude Code is installed. It sends the formula, and the names of all fields and parameters of that data source, to Claude. It does not send the rows of your data. Check such formulas yourself: they are marked "Written by Claude, review".
+The option **Use Claude Code for formulas no rule covers** works only if the `claude` command is installed and signed in (the desktop app alone does not count); otherwise the window says so and rules are used alone. It sends the formula, and the names of all fields and parameters of that data source, to Claude. It does not send the rows of your data. Check such formulas yourself: they are marked "Written by Claude, review".
 
 ## 2. Read the report
 

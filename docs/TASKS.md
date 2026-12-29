@@ -61,7 +61,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **15. Compare with a real Tableau screen.** Started on 2026-12-29: about 70 figures of two published dashboards agree (see DECISIONS). Still to do for the other dashboards, and as a list that can be repeated. Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot. Include a REGEXP_REPLACE with several matches, and LEFT with a negative length (Tableau's result is not documented, and DAX gives an error).
 
-**16. Try the Claude Code step live.** Run a workbook with a formula that has no rule on a computer where Claude Code is signed in.
+**16. Try the Claude Code step live.** Run a workbook with a formula that has no rule on a computer where Claude Code is signed in (`claude auth status`). On 2026-12-29 version 2.1.358 accepted every option the tool passes, but nobody was signed in, so no real answer has been seen yet. On Windows, try the native `claude.exe`; an npm install gives `claude.cmd`, which may break the JSON in the command.
 
 **17. Data beyond extracts: what is left.** Unions, merged fields and pivots of files are done, and anything with an extract works, databases and custom SQL included. Left, all in `files.py`:
 - Live databases and custom SQL without an extract. The tool would need the user's sign-in to the database. Until then the report asks for an extract.
