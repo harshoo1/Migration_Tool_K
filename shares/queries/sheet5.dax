@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Year],
+    'D'[Item],
+    FILTER(ALL('D'[Year]), (('D'[Year] == 2020) || ('D'[Year] == 2021))),
+    "Percent of total Sales 1", [Percent of total Sales (2)]
+)
