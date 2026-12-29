@@ -18,14 +18,14 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 | 2. Test bench | Expected numbers, comparison on Microsoft Analysis Services at every push | Reference exports from Tableau itself |
 | 3. One workbook, end to end | The Urban Audit sample: 16 of 16 sheets match | Opening it in Power BI |
 | 4. Data and model | Extracts, Excel, CSV, joins, related tables, blends, missing files, data totals | Unions, pivots, custom SQL, database connections |
-| 5. Formulas | Row, aggregate, FIXED and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and nested table calculations, INCLUDE, EXCLUDE |
+| 5. Formulas | Row, aggregate, FIXED, INCLUDE, EXCLUDE and parameter formulas, bins, top N, percent of total, running total, rank, difference, moving calculations, formulas with table calculations inside, filters on table calculations | Medians and nested table calculations |
 | 6. Visuals | Common charts, tables, simple maps, target lines, filters, layout | Several axes or chart types on a sheet, Gantt bars with a length, reference lines, actions, stories |
 | 7. Pilot | First run on five unseen dashboards | New unseen dashboards for the final figure, user guide |
 | 8. Power BI to Tableau | Nothing | Everything |
 
 ## Numbers check
 
-Commit `0c90021`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `84db387`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -45,8 +45,9 @@ Commit `0c90021`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
 | Test: categories that a parameter switches | 11 | 0 | 0 |
 | Test: totals that mix FIXED results with other values | 17 | 0 | 2 |
-| Test: formulas over several related tables | 22 | 0 | 2 |
+| Test: formulas over several related tables | 24 | 0 | 2 |
 | Test: relative date filters | 14 | 0 | 4 |
+| Test: INCLUDE and EXCLUDE | 17 | 0 | 6 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 70 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
