@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `66275e1`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `5ebacac`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -40,7 +40,7 @@ Commit `66275e1`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: filters on table calculations | 10 | 0 | 4 |
 | Test: target lines and colours | 8 | 0 | 5 |
 | Test: weeks | 8 | 0 | 4 |
-| Test: order by hand or by a total, hidden values, context filters | 17 | 0 | 6 |
+| Test: order by hand or by a total, hidden values, context filters | 22 | 0 | 6 |
 | Test: dates from text, days added to a time | 7 | 0 | 2 |
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
@@ -82,7 +82,7 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 
 A few of these sheets were worked out a second time from the raw data with separate code, and agreed. The rest are not compared.
 
-The pilot also showed a mistake: a FIXED formula next to a context filter could give wrong numbers without a warning. It concerned 16 sheets of Northwind (13) and Game Log (3) that had counted as converted, so three of the 48 sheets of the first run were wrong or uncertain. They now have a rule of their own, and seven of them were worked out again from the raw data with separate code.
+The pilot also showed a mistake: a FIXED formula next to a context filter could give wrong numbers without a warning. It concerned 16 sheets of Northwind (13) and Game Log (3) that had counted as converted, so three of the 48 sheets of the first run were wrong or uncertain. Most of them now have a rule of their own, the others are refused. Five were worked out again from the raw data with separate code.
 
 ## Known risks
 
