@@ -24,9 +24,16 @@ FORMULAS = {
     "per boss cy": ("integer", "{FIXED [Boss] : SUM([cy])}"),
     "left over": ("real", "SUM([per boss] - {FIXED [Boss] : MIN([Rate])})"),
     "switched": ("integer", "SUM(IF [On] THEN [Sales] END)"),
+    "mixed cust": ("integer", "COUNTD([Cust]) * 100 + SUM([Sales])"),
+    "big cust": ("integer", "SUM(IF {FIXED [Cust] : SUM([Sales])} > 80 THEN [Sales] END)"),
+    "latest": ("integer", "SUM(IF YEAR([Date]) = YEAR({MAX([Date])}) THEN [Sales] END)"),
     "place": ("integer", "RANK(SUM([Sales]))"),
     "on": ("boolean", "TRUE"), "off": ("boolean", "FALSE"), "up": ("integer", "SUM([Sales])"),
 }
+def top(count, by, how="none:Boss:nk"):
+    return base.top(count, by).replace("none:Cust:nk", how)
+
+
 JOE = "<filter class='categorical' column='[d].[none:Boss:nk]'><groupfilter function='member' level='[none:Boss:nk]' member='&quot;Joe&quot;'/></filter>"
 PLAIN = "derivation='Sum' name='[sum:Sales:qk]' type='quantitative'></column-instance>"
 SHEETS = {
@@ -41,6 +48,14 @@ SHEETS = {
     "rates": sheet("rates", [CUST], ["sum:Rate:qk"]),
     "rank of bosses": sheet("rank of bosses", [BOSS], ["usr:place:qk"]),
     "part": sheet("part", [BOSS], ["sum:Sales:qk"]).replace(PLAIN, PLAIN.replace("></", "><table-calc ordering-type='Columns' type='PctTotal'/></")),
+    "best boss": sheet("best boss", [BOSS], ["sum:Sales:qk"], filters=top(1, "SUM([Sales])")),
+    "most customers": sheet("most customers", [BOSS], ["sum:Sales:qk"], filters=top(1, "[mixed cust]")),
+    "best payer": sheet("best payer", [CUST], ["usr:pay:qk"], filters=base.top(1, "[pay]")),
+    "best by pay": sheet("best by pay", [BOSS], ["sum:Sales:qk"], filters=top(1, "[pay]")),
+    "best by customers": sheet("best by customers", [BOSS], ["sum:Sales:qk"], filters=top(1, "[big cust]")),
+    "best latest": sheet("best latest", [BOSS], ["sum:Sales:qk"], filters=top(1, "[latest]")),
+    # Refused: a rate counts once for each boss, so orders do not decide it.
+    "best rate": sheet("best rate", [CUST], ["sum:Sales:qk"], filters=base.top(1, "SUM([Rate])")),
     # Refused: every order matches both rows of the switch, so there is no single row to look up.
     "switched": sheet("switched", [CUST], ["usr:switched:qk"]),
 }
@@ -63,7 +78,7 @@ def done(tmp_path_factory):
 
 @pytest.mark.parametrize("name", SHEETS)
 def test_status(done, name):
-    assert (done[1][name]["status"] == "manual") == (name == "switched"), done[1][name]
+    assert (done[1][name]["status"] == "manual") == (name in ("switched", "best rate")), done[1][name]
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -77,6 +92,9 @@ def test_status(done, name):
     ("left over", {"": 265}),  # 160 - 2 and 110 - 3
     ("rates", {"ann": 5, "bob": 2, "cat": 3}),  # a rate counts once for each boss
     ("part", {"Joe": 0.592593, "Sue": 0.407407}),  # 160 and 110 of 270
+    ("best boss", {"Joe": 160}), ("most customers", {"Joe": 160}), ("best payer", {"cat": 270}), ("best by pay", {"Sue": 110}),
+    ("best by customers", {"Sue": 110}),  # bob does not count: Joe 100, Sue 20 + 90
+    ("best latest", {"Sue": 110}),  # 2024: Joe 50, Sue 110
     ("rank of bosses", {"Joe": 1, "Sue": 2}),
 ])
 def test_numbers(done, name, expected):
@@ -89,4 +107,4 @@ def test_an_order_without_a_person_is_refused(tmp_path):
     (tmp_path / "orders.csv").write_text(ORDERS + "O7,West,ann,2024-03-01,2024-03-02,5\n")
     r = run(str(tmp_path / "w.twb"), str(tmp_path / "out"), lambda **_: None, use_claude=False)[0]
     sheets = {s["sheet"]: s["status"] for s in json.loads((Path(r["folder"]) / "migration_report.json").read_text())["sheet_details"]}
-    assert sheets["pay"] == sheets["label"] == "manual" and sheets["rates"] != "manual"
+    assert sheets["pay"] == sheets["label"] == sheets["best boss"] == "manual" and sheets["rates"] != "manual"

@@ -1065,7 +1065,7 @@ class SheetConverter:
         if (self.m.fields.uses_param(i.ds, i.column)
                 or self.m.blocked(self.ds, node) or self.m.blocked(self.ds, F.Ref(i.column))
                 or not self.m.fields.node_is_agg(self.ds, node)
-                or any(isinstance(n, F.Lod) and (n.kind != "FIXED" or n.dims) for n in self.whole(node))):
+                or any(isinstance(n, F.Lod) and n.kind not in ("FIXED", "TABLE") for n in self.whole(node))):
             raise Unsupported(f"the order of the top filter on [{col.caption}]")
         if param:
             p = self.m.wb.parameters.get(bare("[" + param.group(2) + "]"))
@@ -1077,17 +1077,25 @@ class SheetConverter:
         else:
             raise Unsupported(f"the size of the top filter on [{col.caption}]")
         home = self.m.fields.home(self.ds, F.Ref(i.column))
+        rows = self.source(home)  # what the total is worked out on
         if self.many and self.homes(node) != {home}:
-            raise Unsupported("a top filter ordered by a total of another related table")
+            used = self.homes(node) | {home}
+            if len(self.homes(node)) != 1 or self.m.fields.hosted(self.ds, used) != self.homes(node):
+                raise Unsupported("a top filter ordered by a total of another related table, whose rows do not each lead to one value")
+            start = next(iter(self.homes(node)))
+            rows = links.joined(self.m.links[self.ds], lambda h: f"{{table:{h}}}", start, [home], self.source(start), "INNER")
         table = quote_table(self.m.names.table(self.ds, home))
-        moving = self.m.fields.node_uses_param(self.ds, node)  # the order changes with a parameter
+        # The order changes with a parameter, or it reads FIXED columns, which a column of places could not (each would wait for the other).
+        moving = (self.m.fields.node_uses_param(self.ds, node)
+                  or any(isinstance(n, F.Lod) and n.dims for n in self.whole(node)))
+        cleared = "ALL()" if self.many and self.homes(node) != {home} else f"ALL({table})"
         raw = quote_column(self.m.names.columns[(i.ds, i.column)])
         key = ("top", self.ds, i.column, node)
         if not moving and key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds)
 
             def total(value):
-                return f"CALCULATE({t.agg(node)}, ALL({table}), TREATAS({{{value}}}, {table}{raw}))"
+                return f"CALCULATE({t.agg(node)}, {cleared}, TREATAS({{{value}}}, {table}{raw}))"
             dax = (f"VAR _own = {table}{raw}\nVAR _total = {total('_own')}\nRETURN\n    IF(ISBLANK(_total), BLANK(), "
                    f"COUNTROWS(FILTER(ALL({table}{raw}), VAR _other = {table}{raw} RETURN {total('_other')} > _total)) + 1)")
             self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds, home), f"Place of {col.caption} by {expression}".replace("[", "").replace("]", ""))
@@ -1096,7 +1104,7 @@ class SheetConverter:
         if own is None or total_sql is None:
             raise Unsupported(f"the top filter on [{col.caption}], because ties could not be looked for")
         places = (f"(SELECT {own} AS m, CASE WHEN {total_sql} IS NOT NULL THEN rank() OVER (ORDER BY {total_sql} DESC NULLS LAST) END AS place "
-                  f"FROM {self.source(home)} GROUP BY 1) AS places")
+                  f"FROM {rows} GROUP BY 1) AS places")
         place = F.Given("" if moving else f"{table}{quote_column(self.m.by_key[key])}", f"(SELECT place FROM {places} WHERE m IS NOT DISTINCT FROM {own})", "integer", home if self.many else "")
         test = F.Bin("<=", place, size)
         n = self.sql(size)
