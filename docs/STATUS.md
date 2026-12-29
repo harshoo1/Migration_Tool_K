@@ -7,7 +7,7 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 147 of 250 sheets convert. The rest are listed as not converted, with the reason.
+- On 12 real dashboards from Tableau Public, 149 of 250 sheets convert. The rest are listed as not converted, with the reason.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked.
 
 ## Phases
@@ -23,7 +23,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `e59302a`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `71c92fa`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -35,6 +35,8 @@ Commit `e59302a`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: whole-sheet formulas, totals, FIXED | 18 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
 | Test: table calculations inside formulas | 15 | 0 | 8 |
+| Test: filters on table calculations | 10 | 0 | 4 |
+| Test: target lines and colours | 6 | 0 | 4 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen.
@@ -54,7 +56,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Sales Summary | 2 of 5 |
 | Superstore Performance, Executive Summary | 23 of 29 |
 | CRM Sales Dashboard | 4 of 16 |
-| Supply chain Dashboard | 5 of 35 |
+| Supply chain Dashboard | 7 of 35 |
 | Email Marketing Campaign Dashboard | 38 of 50 |
 | Netflix Catalog Explorer | 0 of 1 |
 
