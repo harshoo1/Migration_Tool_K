@@ -29,7 +29,17 @@ FORMULAS = {
     "filled": "WINDOW_AVG(ZN(SUM([Sales])))",
     "median": "SUM([Sales]) - WINDOW_MEDIAN(SUM([Sales]))",
     "row field": "INDEX() + [Sales]",
+    "enough": "b~[Sales] >= [Parameters].[N] * 15",
+    "in unique 2": "b~RANK_UNIQUE(ZN(SUM([Sales]))) <= 2",
 }
+# Keeps the rows of 15 and more, or of 30 and more if the parameter is 2.
+ENOUGH = ("<filter class='categorical' column='[d].[none:enough:nk]'><groupfilter function='member' level='[none:enough:nk]' member='true'/></filter>")
+
+
+def behind(name, title, cols=()):
+    """A sheet whose rows are filtered by a parameter."""
+    return sheet(title, [ITEM], cols, TYPED.format("Rows" if cols else "Columns"), ENOUGH, name).replace(
+        "</datasource-dependencies>", "<column-instance column='[enough]' derivation='None' name='[none:enough:nk]' type='nominal'/></datasource-dependencies>")
 
 
 def items(name):
@@ -46,14 +56,18 @@ SHEETS = {
     "mark in year": grid("mark", "mark in year", "Columns"),
     # An empty cell does not change a maximum, so it is allowed here.
     "best with a gap": grid("best", "best with a gap", filters=""),
+    "size behind": behind("size", "size behind"),
+    "filled behind": behind("filled", "filled behind"),
+    "unique behind": behind("in unique 2", "unique behind"),
     # Refused, because the result would be a guess:
     **{n: items(n) for n in ("five unique", "nested", "median", "row field")},
     "place along text": sheet("place along text", [ITEM], calc=TYPED.format("Columns"), column="place"),
     "size with a gap": grid("size", "size with a gap", filters=""),
     "filled with a gap": grid("filled", "filled with a gap", filters=""),
+    "size behind, by year": behind("size", "size behind, by year", [YEAR]),
     "place with a gap": grid("place", "place with a gap", filters=""),
 }
-REFUSED = list(SHEETS)[15:]
+REFUSED = list(SHEETS)[18:]
 
 
 def book(folder: Path) -> Path:
@@ -99,6 +113,15 @@ def test_against_the_whole_list(done):
 def test_parameter_in_the_formula(done):
     assert values(done, "above") == {"a": "yes", "b": "yes", "c": "yes", "d": "yes", "e": "no"}
     assert set(values(done, "above", "How many = 2").values()) == {"no"}
+
+
+def test_rows_behind_a_parameter_are_not_counted(done):
+    # Rows of 15 and more: a 50, b 45, c 20, d 40, on average 38.75. Of 30 and more: a 30, b 30, d 40, on average 33.33.
+    assert values(done, "size behind") == dict.fromkeys("abcd", 4)
+    assert values(done, "size behind", "How many = 2") == dict.fromkeys("abd", 3)
+    assert values(done, "filled behind") == dict.fromkeys("abcd", 38.75)
+    assert values(done, "filled behind", "How many = 2") == dict.fromkeys("abd", 33.333333)
+    assert {k: str(v).lower() for k, v in values(done, "unique behind").items()} == {"a": "true", "b": "true", "c": "false", "d": "false"}
 
 
 def table(**rows):

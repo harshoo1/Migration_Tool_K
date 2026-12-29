@@ -562,7 +562,7 @@ class SheetConverter:
         self.one_home([*bases, *along, *rest])
         t = ToDax(fields, self.m.names, self.ds, inline=True)
         table = self.m.names.table(self.ds, self.calc_home)
-        dax = t.wrap(f"IF(ISEMPTY({quote_table(table)}), BLANK(), {t.agg(node)})")
+        dax = t.wrap(f"IF({self.no_rows(table)}, BLANK(), {t.agg(node)})")
         for n in t.notes:
             self.v.check(n)
         key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), tuple(self.gates), self.hand_orders(along))
@@ -573,16 +573,27 @@ class SheetConverter:
         return Field(table, self.m.by_key[key], True, col.caption, fields.type(self.ds, node), i.column, sql,
                      frozenset({self.calc_home}), calc=spec)
 
+    def no_rows(self, table: str, each: bool = False) -> str:
+        """DAX that is true where the sheet has no rows. each: for a row of a list, not for the current cell."""
+        if not self.gates:
+            return f"ISEMPTY(CALCULATETABLE({quote_table(table)}))" if each else f"ISEMPTY({quote_table(table)})"
+        key = ("rows", self.ds, table, tuple(self.gates))  # a filter by parameter works inside measures only
+        if key not in self.m.by_key:
+            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
+            self.m.add_measure(self.ds, key, "Rows that pass the parameter", t.wrap(self.gate(f"COUNTROWS({quote_table(table)})", t)), table=table)
+        return f"ISBLANK([{self.m.by_key[key]}])"
+
     def calc_part(self, call, kind: str, arg, step: int, f: Field | None, v: str, along: list[Field], rest: list[Field]) -> tuple[str, str]:
         """One table calculation of a longer formula, as (DAX, SQL)."""
-        table = quote_table(along[0].table)
         self.one_home([*([f] if f else []), *along, *rest])
+        table = self.m.names.table(self.ds, self.calc_home)
         spans = [f"ALLSELECTED({d.ref})" for d in along]
         cells = spans[0] if len(spans) == 1 else f"CROSSJOIN({', '.join(spans)})"
-        rows = f"FILTER({cells}, NOT ISEMPTY(CALCULATETABLE({table})))"
+        rows = f"FILTER({cells}, NOT {self.no_rows(table, True)})"
         filled = arg is not None and self.m.fields.fills_empty(self.ds, arg)
         ordered = kind in ("INDEX", "FIRST", "LAST", "LOOKUP")
-        if self.gates and (filled or f is None or ordered):
+        if self.gates and (rest and (filled or f is None or ordered) or ordered and along[0].kind != "string"):
+            # Whether cells are missing would have to be known for every value of the parameter.
             raise Unsupported("a table calculation that counts rows, on a sheet filtered by a parameter")
         if ordered:
             self.one_order(along)

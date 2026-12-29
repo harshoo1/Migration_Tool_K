@@ -12,7 +12,10 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **20. Table calculations on sheets with a field on Colour or Detail.** 4 sheets in 2 dashboards, 3 alone, two of them because of a filter. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
 
-**22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 5 sheets in 3 dashboards, 4 alone. Both tools must put the text in the same order: find out how Tableau sorts text (upper case, accents, punctuation) and refuse values where the order is not certain. These sheets are also filtered by a parameter, which `calc_part` refuses for row counts.
+**22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 6 sheets in 3 dashboards. Filters by a parameter are no longer the problem on their own. What is left:
+- Several nested fields on Rows, often sorted by a total (`shelf-sort-v2`): the row number follows that order, and a tie has no known order.
+- Both tools must put text in the same order. Find out how Tableau sorts upper case, accents and punctuation, and refuse values where the order is not certain.
+- "TOP 5 States": RANK_UNIQUE over nested fields with missing combinations. Find out whether Tableau fills them when all fields are on the same shelf.
 
 **23. Table calculations with their own sort order.** `<sort using=…>` inside `<table-calc>`: a row number that follows a total. 6 sheets of Northwind, none alone.
 
