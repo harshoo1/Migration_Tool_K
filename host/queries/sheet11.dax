@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Cust],
+    "per boss cy 1", [Sum of per boss cy]
+)

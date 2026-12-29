@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Year],
+    "Sales 1", [Sum of Sales],
+    "largest item 2", [largest item (2)]
+)

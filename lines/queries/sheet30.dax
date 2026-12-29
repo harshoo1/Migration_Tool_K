@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    TREATAS({4}, 'How many'[How many]),
+    "Average Sales 0", [Average line of Sum of Sales (this sheet's filter)]
+)
