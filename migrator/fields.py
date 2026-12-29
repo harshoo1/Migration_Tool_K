@@ -157,8 +157,9 @@ class Fields:
         A constant in a source of several related tables belongs to none of them, and counts once.
         Both were read off published Tableau dashboards, see docs/DECISIONS.md.
         """
-        if not self.holds_lod(ds, node):
-            return ((), node) if len(self.wb.datasources[ds].table_ids) > 1 and self.free(ds, node) else None
+        constant = not self.holds_lod(ds, node)
+        if constant and (len(self.wb.datasources[ds].table_ids) < 2 or not self.free(ds, node)):
+            return None
         lods, own = [], []
 
         def open_up(n):

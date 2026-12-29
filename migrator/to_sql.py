@@ -31,6 +31,11 @@ AGG = {"SUM": "sum", "AVG": "avg", "MIN": "min", "MAX": "max", "COUNT": "count",
        "STDEVP": "stddev_pop", "VAR": "var_samp", "VARP": "var_pop"}
 
 
+def total_of(name: str, value: str) -> str:
+    """An average of whole numbers would be rounded to six decimals, so it is worked out on real numbers."""
+    return f"avg(cast({value} as double precision))" if name == "AVG" else f"{AGG[name]}({value})"
+
+
 class ToSql:
     def __init__(self, fields: Fields, ds: str, params: dict[str, str] | None = None, onces: list | None = None):
         self.f, self.ds = fields, ds
@@ -112,7 +117,7 @@ class ToSql:
         once = self.f.counted_once(self.ds, node.args[0])
         if once is None:
             return None  # sql() works it out, or says why not
-        total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else f"{AGG[node.name]}(v)"
+        total = "percentile_cont(0.5) within group (order by v)" if node.name == "MEDIAN" else total_of(node.name, "v")
         return [self.sql(d) for d in once[0]], self.sql(once[1]), total
 
     def call(self, n: F.Call) -> str:
@@ -140,7 +145,7 @@ class ToSql:
             if n.name == "MEDIAN":
                 return f"percentile_cont(0.5) within group (order by {s(a[0])})"
             if n.name in AGG:
-                return f"{AGG[n.name]}({s(a[0])})"
+                return total_of(n.name, s(a[0]))
         if n.name in SIMPLE and not (n.name in ("FIND", "SPLIT", "IIF") and len(a) != SIMPLE[n.name].count("{") and n.name != "IIF"):
             return SIMPLE[n.name].format(*(s(x) for x in a))
         if n.name == "ROUND":
