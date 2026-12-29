@@ -7,8 +7,8 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 188 of 246 sheets convert. The rest are listed as not converted, with the reason.
-- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 90 (58%).
+- On 12 real dashboards from Tableau Public, 193 of 246 sheets convert. The rest are listed as not converted, with the reason.
+- On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 93 (60%).
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases
@@ -63,7 +63,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Superstore Performance, Executive Summary | 26 of 29 |
 | CRM Sales Dashboard | 10 of 12 |
 | Supply chain Dashboard | 27 of 35 |
-| Email Marketing Campaign Dashboard | 38 of 50 |
+| Email Marketing Campaign Dashboard | 43 of 50 |
 | Netflix Catalog Explorer | 0 of 1 |
 
 `tools/try_all.py` repeats this list for the workbooks on your computer and ranks what stops the rest.
@@ -78,7 +78,7 @@ Five dashboards added on 2026-12-29 and run once with the unchanged tool of comm
 | Game Log Dashboard | 16 of 26 | 19 of 26 |
 | Global Software Retail Analytics | 0 of 56 | 33 of 56 |
 | Jump Plots, no table calculations | 0 of 5 | 0 of 5 |
-| Online Retail Dashboard | 6 of 21 | 6 of 21 |
+| Online Retail Dashboard | 6 of 21 | 9 of 21 |
 
 A few of these sheets were worked out a second time from the raw data with separate code, and agreed. The rest are not compared.
 

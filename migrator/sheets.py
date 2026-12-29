@@ -59,6 +59,18 @@ class VisualFilter:
 
 
 @dataclass(frozen=True)
+class OnAxis:
+    """Keeps the rows that belong to the values shown, for a category that changes with a parameter."""
+
+    node: object
+    ref: str  # the column of the table made by Model.axis
+
+    def dax(self, t: ToDax, table: str) -> str:
+        shown = t.once_before(("axis", self.ref), lambda: f"VALUES({self.ref})")
+        return f"FILTER({table}, {t.row(self.node)} IN {shown})"
+
+
+@dataclass(frozen=True)
 class TopSet:
     """The values a top filter keeps when their order changes with a parameter."""
 
@@ -151,6 +163,7 @@ class SheetConverter:
         self.calc_keeps: list[tuple[Field, object]] = []  # filtered table calculations, and the filter of each
         if late:
             self.read_context()
+        self.read_axes()
         self.filters()
         self.make_total_filters()
         self.layout()
@@ -183,6 +196,29 @@ class SheetConverter:
         except (Unsupported, F.FormulaError) as e:
             self.v.manual(f"Not converted: {e}.")
 
+    def read_axes(self) -> None:
+        """Categories that change with a parameter, needed before any measure is written."""
+        self.axes: dict = {}  # formula -> OnAxis, or why it cannot be shown
+        for i in self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings]:
+            if i.special or i.ds != self.ds or i.table_calc or self.is_measure(i) or i.column not in self.m.wb.datasources[self.ds].columns:
+                continue
+            node = self.tree(i)
+            if node in self.axes or not self.m.fields.uses_param(i.ds, i.column) or self.m.blocked(i.ds, node) or self.m.fields.free(i.ds, node):
+                continue
+            col = self.m.fields.column(i.ds, i.column)
+            try:
+                if col.aliases:
+                    raise Unsupported(f"[{col.caption}] reads a parameter, is used as a category and has renamed values")
+                if self.late and self.m.fields.holds_lod(self.ds, node):
+                    raise Unsupported(f"[{col.caption}] is a category that depends on a FIXED formula after a context filter")
+                words = {"None": ""}.get(i.derivation, f" ({i.derivation.replace('-Trunc', '')})")
+                table, name = self.m.axis(self.ds, node, col.caption + words, self.m.fields.type(self.ds, node))
+                self.axes[node] = OnAxis(node, quote_table(table) + quote_column(name))
+                self.gates.append(self.axes[node])
+                self.axes[node, "place"] = (table, name)
+            except (Unsupported, F.FormulaError) as e:
+                self.axes[node] = str(e)
+
     def passing(self, home: str, tests: list[str]) -> str:
         """SQL for the rows of a table that pass the context filters."""
         return f"(SELECT * FROM {{table:{home}}}{f' AS {quote(home)}' if self.many else ''} WHERE {' AND '.join(tests)})"
@@ -200,7 +236,7 @@ class SheetConverter:
 
     def state(self, *nodes) -> tuple:
         """What a measure depends on besides its formula: the filters of this sheet that it applies itself."""
-        parts = [*nodes, *(g.node if isinstance(g, TopSet) else g for g in self.gates)]
+        parts = [*nodes, *(g.node if isinstance(g, (TopSet, OnAxis)) else g for g in self.gates)]
         return (*self.gates, *(("after", c) for c in self.late if any(self.m.fields.holds_lod(self.ds, n) for n in parts)))
 
     # ---- fields --------------------------------------------------------------
@@ -255,7 +291,15 @@ class SheetConverter:
                 if self.v.type == "tableEx" and col.datatype != "boolean" and self.m.fields.free(i.ds, F.Ref(i.column)):
                     # One value for the whole sheet, so a measure shows it without changing the rows.
                     return self.gated(F.Call("MIN", (F.Ref(i.column),)), col.caption, col.caption, col.datatype, col.fmt, i.column)
-                raise Unsupported(f"[{col.caption}] reads a parameter and is used as a category")
+                axis = self.axes.get(self.tree(i))
+                if not isinstance(axis, OnAxis):
+                    raise Unsupported(axis or f"[{col.caption}] reads a parameter and is used as a category")
+                table, name = self.axes[self.tree(i), "place"]
+                kind = col.datatype if i.derivation == "None" else "integer" if i.derivation in DATE_PARTS else "date"
+                if i.derivation.startswith("Week") and i.derivation != "Weekday" and not self.m.wb.datasources[i.ds].week_start and SUNDAY not in self.v.notes:
+                    self.v.check(SUNDAY)
+                return Field(table, name, False, col.caption if i.derivation == "None" else f"{i.derivation.replace('-Trunc', '')} of {col.caption}",
+                             kind, i.column, self.sql(self.tree(i)), self.homes(F.Ref(i.column)))
             sql = self.sql(self.tree(i))
             table = self.m.names.table_of(i.ds, i.column)
             homes = self.homes(F.Ref(i.column))
@@ -291,6 +335,9 @@ class SheetConverter:
         for g in self.gates:
             if isinstance(g, TopSet):
                 dax = f"CALCULATE({dax}, KEEPFILTERS({g.dax(t)}))"
+                continue
+            if isinstance(g, OnAxis):
+                dax = f"CALCULATE({dax}, KEEPFILTERS({g.dax(t, quote_table(self.m.names.table(self.ds, self.m.fields.home(self.ds, g.node))))}))"
                 continue
             if g in self.late:  # a context filter: a FIXED formula inside it reads all rows
                 dax = f"CALCULATE({dax}, KEEPFILTERS({t.passing(self.m.fields.home(self.ds, g))}))"
@@ -848,6 +895,9 @@ class SheetConverter:
         plain = self.field(i)
         if plain is None or plain.measure:
             return plain
+        if any(isinstance(g, OnAxis) and g.ref == plain.ref for g in self.gates):
+            self.v.manual(f"Not converted: [{plain.label}] reads a parameter and is shown as text in a cell.")
+            return None
         key = ("text", self.ds, plain.name, self.state())
         if key not in self.m.by_key:
             t = self.dax()

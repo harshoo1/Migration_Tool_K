@@ -164,4 +164,6 @@ class ToSql:
             return f"to_char(cast({s(a[1])} as timestamp), '{form}')"
         if n.name == "DATEPARSE" and isinstance(a[0], F.Lit):
             return f"tableau.dateparse({self.text(a[0].value)}, {s(a[1])})"  # Tableau's own function
+        if n.name == "REGEXP_REPLACE" and len(a) == 3:
+            return f"tableau.regexp_replace({s(a[0])}, {s(a[1])}, {s(a[2])}, 'g')"  # Tableau's own function, for every match
         raise Unsupported(f"no expected value for {n.name} yet")

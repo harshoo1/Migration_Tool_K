@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import base64
+import itertools
 import json
+import math
 import re
 import zlib
 from dataclasses import dataclass, field
@@ -11,7 +13,7 @@ from dataclasses import dataclass, field
 from . import formula as F
 from .fields import Fields, typed_calc
 from .model import Issue, TableCalc, Workbook
-from .to_dax import ToDax, Unsupported, quote_column, quote_table
+from .to_dax import ToDax, Unsupported, quote_column, quote_table, text
 
 DAX_TYPES = {"string": "string", "integer": "int64", "real": "double", "boolean": "boolean",
              "date": "dateTime", "datetime": "dateTime"}
@@ -19,6 +21,7 @@ M_TYPES = {"string": "type text", "integer": "Int64.Type", "real": "type number"
            "boolean": "type logical", "date": "type date", "datetime": "type datetime"}
 PLACES = {"Country": "Country", "State": "StateOrProvince", "County": "County", "City": "City", "ZipCode": "PostalCode",
           "Latitude": "Latitude", "Longitude": "Longitude"}  # Tableau's kinds of place and Power BI's
+AXIS_LIMIT = 50  # choices of parameters that one category may depend on
 EMBED_LIMIT = 4_000_000  # characters of packed data kept inside the model
 DATE_PARTS = {"Year": "year", "Quarter": "quarter", "Month": "month", "Day": "day", "Week": "week",
               "Weekday": "weekday", "Hour": "hour", "Minute": "minute", "Second": "second"}
@@ -121,6 +124,7 @@ class Model:
         self.calculated: dict[str, list[dict]] = {}
         self.formats: dict[str, str | None] = {}  # Tableau's number format of each measure
         self.measures: dict[str, list[dict]] = {}
+        self.axes: list[tuple[str, str, str, str]] = []  # tables of values to show: (table, column, kind, DAX)
         self.failed: dict[tuple[str, str], str] = {}
         self.by_key: dict = {("param", p.name): self.names.new_column(self.names.param_tables[p.name], p.caption)
                              for p in wb.parameters.values()}
@@ -287,6 +291,38 @@ class Model:
         self.by_key[key] = final
         return final
 
+    def axis(self, ds: str, node, caption: str, kind: str) -> tuple[str, str]:
+        """A table with every value a formula can give, for each choice of the parameters it reads. Returns (table, column).
+
+        A column of the data cannot follow a parameter. The measures of the sheet match their rows with this table instead.
+        """
+        key = ("axis", ds, node)
+        if key not in self.by_key:
+            t = ToDax(self.fields, self.names, ds, inline=True)
+            value = t.row(node)
+            choices = [[(v, self.param_literal(self.wb.parameters[p], x)) for x in self.choices(self.wb.parameters[p])]
+                       for p, v in t.params.items()]
+            if math.prod(len(c) for c in choices) > AXIS_LIMIT:
+                raise Unsupported(f"[{caption}] is a category and depends on a parameter with too many values")
+            table = self.names.new_table(caption)
+            column = self.names.new_column(table, caption)
+            data = quote_table(self.names.table(ds, self.fields.home(ds, node)))
+            parts = [f"({' '.join(f'VAR {v} = {x}' for v, x in pick)} RETURN SELECTCOLUMNS({data}, {text(column)}, {value}))"
+                     for pick in itertools.product(*choices)]
+            self.axes.append((table, column, kind, f"DISTINCT({parts[0] if len(parts) == 1 else 'UNION(' + ', '.join(parts) + ')'})"))
+            self.by_key[key] = (table, column)
+        return self.by_key[key]
+
+    @staticmethod
+    def choices(p) -> list[str]:
+        """The values of a parameter that a reader can pick in Power BI."""
+        if p.domain == "range" and p.range_min and p.range_max:
+            lo, hi, step = float(p.range_min), float(p.range_max), float(p.range_step or 1)
+            count = int((hi - lo) / step + 1e-9) + 1
+            if count <= 10000:
+                return [str(round(lo + i * step, 10)) for i in range(count)]
+        return p.members if p.domain == "list" and p.members else [p.value]
+
     def single_column(self, table: str) -> str:
         """A column with one value, for charts that show only measures."""
         key = ("single", table)
@@ -363,6 +399,10 @@ class Model:
             tables.append(self.table(table, columns + self.calculated.get(table, []), m))
         for p in self.wb.parameters.values():
             tables.append(self.param_table(p))
+        for name, column, kind, dax in self.axes:
+            tables.append({"name": name, "columns": [{"type": "calculatedTableColumn", "name": column, "dataType": DAX_TYPES.get(kind, "string"),
+                                                      "sourceColumn": f"[{column}]", "summarizeBy": "none"}],
+                           "partitions": [{"name": name, "mode": "import", "source": {"type": "calculated", "expression": dax}}]})
         model = {"culture": "en-US", "defaultPowerBIDataSourceVersion": "powerBI_V3",
                  "sourceQueryCulture": "en-US", "tables": tables,
                  "annotations": [{"name": "__PBI_TimeIntelligenceEnabled", "value": "0"}]}
@@ -393,12 +433,7 @@ class Model:
     def param_table(self, p) -> dict:
         table = self.names.param_tables[p.name]
         kind = p.datatype
-        values = [cast(v, kind) for v in (p.members if p.domain == "list" and p.members else [p.value])]
-        if p.domain == "range" and p.range_min and p.range_max:
-            lo, hi, step = float(p.range_min), float(p.range_max), float(p.range_step or 1)
-            count = int((hi - lo) / step + 1e-9) + 1
-            if count <= 10000:
-                values = [cast(str(round(lo + i * step, 10)), kind) for i in range(count)]
+        values = [cast(v, kind) for v in self.choices(p)]
         name = self.by_key[("param", p.name)]
         lit = self.param_literal(p, p.value)
         self.measures.setdefault(table, []).insert(0, {

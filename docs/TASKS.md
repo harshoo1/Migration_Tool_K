@@ -47,9 +47,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **29. Formulas over fields of several related tables.** 11 sheets in 2 pilot dashboards, 3 alone.
 
-**11. Parameter that switches the category.** 5 sheets, and 10 more in the pilot. A formula such as "if the parameter is Region then [Region] else [Segment]", used as a heading. Power BI has field parameters for this; the row context rules in `docs/DESIGN.md` explain why a column cannot do it.
-
-**12. Small ones.** PROPER, NULLIF (4 pilot sheets), the date part 'MY' (month and year), DATETRUNC with a changing part, and simple fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
+**12. Small ones.** PROPER, NULLIF (4 pilot sheets), the date part 'MY' (month and year), DATETRUNC with a changing part, and more fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
 
 **18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Filters on the source by week are refused too, and so are weeks that start on a day other than Sunday or Monday.
 
@@ -61,7 +59,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. This closes the gate of phase 3 and is the most valuable check nobody has done.
 
-**15. Compare with a real Tableau screen.** Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot.
+**15. Compare with a real Tableau screen.** Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot. Include a REGEXP_REPLACE with several matches, and LEFT with a negative length (Tableau's result is not documented, and DAX gives an error).
 
 **16. Try the Claude Code step live.** Run a workbook with a formula that has no rule on a computer where Claude Code is signed in.
 

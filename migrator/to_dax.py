@@ -74,6 +74,10 @@ AGG = {"SUM": "SUM", "AVG": "AVERAGE", "MIN": "MIN", "MAX": "MAX", "MEDIAN": "ME
 ONCE = {"SUM", "AVG", "COUNT", "MEDIAN", "PERCENTILE", "STDEV", "STDEVP", "VAR", "VARP"}
 
 
+# The usual pattern that writes 1234567 as 1,234,567. Other patterns have no rule.
+THOUSANDS = r"\d{1,3}(?=(\d{3})+(?!\d))"
+
+
 class ToDax:
     """One translation. Collects notes and the parameters it used."""
 
@@ -293,6 +297,16 @@ class ToDax:
         dims = ", ".join(columns)
         return f"CALCULATE({inner}, ALLEXCEPT({table}, {dims}){keep})"
 
+    def thousands(self) -> str:
+        """A comma after each digit that is followed by 3, 6, 9, ... more digits and then something else."""
+        self.n += 1
+        t, i, end = f"_t{self.n}", f"_i{self.n}", f"_e{self.n}"
+        def digit(at):  # a space is added, so that there is always a character after the last digit
+            return f'UNICODE(MID({t} & " ", {at}, 1))'
+        after = (f"MINX(FILTER(GENERATESERIES({i} + 1, LEN({t}) + 1), VAR _u = {digit('[Value]')} RETURN _u < 48 || _u > 57), [Value]) - {i} - 1")
+        return (f'(VAR {t} = {{0}} RETURN CONCATENATEX(GENERATESERIES(1, LEN({t})), VAR {i} = [Value] VAR _c = {digit(i)} VAR {end} = {after} '
+                f'RETURN MID({t}, {i}, 1) & IF(_c >= 48 && _c <= 57 && {end} > 0 && MOD({end}, 3) = 0, ","), "", [Value]) & "")')
+
     # ---- truth --------------------------------------------------------------
 
     def truth(self, n, agg: bool, want: bool = True) -> str:
@@ -410,6 +424,9 @@ class ToDax:
                 return self.guarded(args, "IFERROR(DATEVALUE({0}), BLANK())", agg)
         if name == "DATEPARSE":
             return self.dateparse(args, agg)
+        if name == "REGEXP_REPLACE" and len(args) == 3 and [getattr(a, "value", None) for a in args[1:]] == [THOUSANDS, "$0,"]:
+            self.note("Thousands separators are added everywhere in the text, as if REGEXP_REPLACE changes every match.")
+            return self.guarded(args[:1], self.thousands(), agg)
         if name == "USERNAME":
             self.note("User names differ between Tableau and Power BI.")
             return "USERPRINCIPALNAME()"

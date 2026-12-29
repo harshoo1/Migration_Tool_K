@@ -26,7 +26,7 @@ FUNCTIONS = set("""
 ABS ACOS ALL ALLEXCEPT ASIN ATAN AVERAGE AVERAGEX BLANK CALCULATE CEILING COALESCE CONCATENATEX CONTAINSSTRINGEXACT
 CONVERT COS COUNT COUNTA COUNTAX COUNTROWS COUNTX DATE DATEDIFF DATEVALUE DAY DEGREES DISTINCT DISTINCTCOUNT
 DISTINCTCOUNTNOBLANK DIVIDE EARLIER EDATE EXACT EXP FALSE FILTER FIND FLOOR FORMAT HOUR IF IFERROR INT ISBLANK
-KEEPFILTERS LEFT LEN LN LOG LOWER MAX MAXX MEDIAN MEDIANX MID MIN MINUTE MINX MOD MONTH NOT NOW PATHITEM
+GENERATESERIES KEEPFILTERS LEFT LEN LN LOG LOWER MAX MAXX MEDIAN MEDIANX MID MIN MINUTE MINX MOD MONTH NOT NOW PATHITEM
 PERCENTILEX.INC PI POWER QUARTER RADIANS RANKX RELATED REPT RIGHT ROUND SEARCH SECOND SELECTCOLUMNS SELECTEDVALUE
 SIGN SIN SQRT STDEV.P STDEV.S STDEVX.P STDEVX.S SUBSTITUTE SUM SUMX SWITCH TAN TIME TODAY TRIM TRUE TRUNC UNICHAR
 UNICODE UPPER USERPRINCIPALNAME VALUE VALUES VAR.P VAR.S VARX.P VARX.S WEEKDAY WEEKNUM YEAR ALLSELECTED TREATAS ISEMPTY CALCULATETABLE UNION CROSSJOIN DISTINCT REMOVEFILTERS
@@ -57,6 +57,10 @@ def check_dax(dax: str, columns: set[str], measures: set[str], tables: set[str])
         if m.lastgroup != "space":
             toks.append((m.lastgroup, m.group()))
     local = {dax_name.lower() for kind, dax_name in toks if kind == "str"}
+    if ("word", "GENERATESERIES") in toks:  # its one column is always called Value
+        local.add('"value"')
+        if "[value]" in measures:
+            problems.append("[Value] could mean a measure or a row of GENERATESERIES")
     for i, (kind, value) in enumerate(toks):
         after = toks[i + 1][1] if i + 1 < len(toks) else ""
         if kind == "op":
@@ -116,6 +120,9 @@ def check_model(bim: dict) -> list[str]:
             if "expression" in item:
                 e = item["expression"]
                 out += [f"{label}: {p}" for p in check_dax("\n".join(e) if isinstance(e, list) else e, *names)]
+        for part in t["partitions"]:
+            if part["source"]["type"] == "calculated":
+                out += [f"{t['name']}: {p}" for p in check_dax(part["source"]["expression"], *names)]
     return out
 
 
