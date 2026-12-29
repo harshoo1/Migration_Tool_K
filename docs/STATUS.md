@@ -23,7 +23,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `885c0bf`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `59f013c`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -38,6 +38,7 @@ Commit `885c0bf`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: filters on table calculations | 10 | 0 | 4 |
 | Test: target lines and colours | 6 | 0 | 4 |
 | Test: weeks | 8 | 0 | 4 |
+| Test: order set by hand, hidden values | 11 | 0 | 3 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen.
@@ -57,7 +58,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Sales Summary | 2 of 5 |
 | Superstore Performance, Executive Summary | 23 of 29 |
 | CRM Sales Dashboard | 4 of 16 |
-| Supply chain Dashboard | 17 of 35 |
+| Supply chain Dashboard | 27 of 35 |
 | Email Marketing Campaign Dashboard | 38 of 50 |
 | Netflix Catalog Explorer | 0 of 1 |
 
