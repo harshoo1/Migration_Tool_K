@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    TREATAS({"Hoorn"}, 'City_param'[City_param]),
+    "SUM([Obs Dr 0 1])*100 0", [SUM([Obs Dr 0 1]])*100 (this sheet's filter)],
+    "Value0 1", [Sum of Value0],
+    "Obs Dr 0 1 2", [Sum of Obs Dr 0 1]
+)

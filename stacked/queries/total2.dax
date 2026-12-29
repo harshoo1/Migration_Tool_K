@@ -1,0 +1,6 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('pivot'),
+    "Pivot Field Values", SUM('pivot'[Pivot Field Values])
+)
+

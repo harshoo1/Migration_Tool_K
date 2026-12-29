@@ -1,0 +1,6 @@
+EVALUATE
+ROW(
+    "Rows", COUNTROWS('excel'),
+    "Sales", SUM('excel'[Sales])
+)
+

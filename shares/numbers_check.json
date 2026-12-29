@@ -1,0 +1,59 @@
+{
+ "sheets": [
+  {
+   "sheet": "each bar is 100",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "all bars are 100",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "on its side",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "on its side, down",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "automatic",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "two years",
+   "case": "",
+   "rows": 9,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

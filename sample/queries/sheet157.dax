@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[Country],
+    TREATAS({"Tunbridge Wells"}, 'City_param'[City_param]),
+    FILTER(ALL('UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[Country]), (EXACT('UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[Country], "Spain"))),
+    "Year 1", [Sum of Year],
+    "(row shown)", [Row shown]
+)

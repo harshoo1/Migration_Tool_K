@@ -1,0 +1,14 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'D'[Item (place) (3)],
+    'D'[Item (in order) (3)],
+    'D'[Year],
+    FILTER(ALL('D'[Item]), (EXACT('D'[Item], "a") || EXACT('D'[Item], "b") || EXACT('D'[Item], "c") || EXACT('D'[Item], "d"))),
+    "Sales 2", [Sum of Sales],
+    "Difference Sales 3", [Difference Sales (3)]
+),
+    "0 'D'[Item (in order) (3)]", 'D'[Item (in order) (3)],
+    "1 'D'[Year]", 'D'[Year],
+    "2 [Sales 2]", [Sales 2],
+    "3 [Difference Sales 3]", [Difference Sales 3]
+)

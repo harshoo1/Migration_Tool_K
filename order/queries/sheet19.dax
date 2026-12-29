@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[town],
+    "Sales 1", [Sum of Sales],
+    "place 2", [place (3)]
+)
