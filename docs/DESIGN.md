@@ -165,7 +165,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Live database connections
 - Maps with several layers, territories made by grouping places, maps split by a field that is not a place
 - Gantt bars with a length (such as time lines and waterfalls), density charts, stories, most dashboard actions
-- Relative date filters by hour or minute, or on the data source around today; filters on a row number along text with digits or signs, or on a calculation with its own sort order, top N by percent, as a context filter itself, together with another top N, or after a context filter in related tables or with a FIXED formula
+- Relative date filters by hour or minute, or on the data source around today; filters on a row number along text with digits or signs, or on a calculation with its own sort order, top N by percent, as a context filter itself, together with another top N, or after a context filter when a FIXED formula or fields of several related tables are involved
 - A category that uses a FIXED formula whose result changes with a context filter of the sheet
 - On screen: orders of several fields at once by a total, numbers ordered by hand; colours that follow a number on lines, shapes and charts with several numbers, in more than two steps, or on a scale with a middle; colours of a table that follow a field
 - Reference lines for each pane or cell, on the second scale of a chart with bars and a line, at Tableau's "Total", from another number than the one on the axis, bands and distributions

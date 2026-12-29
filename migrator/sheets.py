@@ -1398,8 +1398,10 @@ class SheetConverter:
             rows = links.joined(self.m.links[self.ds], lambda h: f"{{table:{h}}}", start, [home], self.source(start), "INNER")
         kept = tuple(self.first_condition(x) for x in first)
         if kept:
-            if self.many or any(isinstance(n, F.Lod) for x in (node, *kept) for n in self.whole(x)):
-                raise Unsupported("a top filter after a context filter, with a FIXED formula or related tables")
+            if any(isinstance(n, F.Lod) for x in (node, *kept) for n in self.whole(x)):
+                raise Unsupported("a top filter after a context filter, with a FIXED formula")
+            if self.many and any(self.homes(x) != {home} for x in (node, *kept)):
+                raise Unsupported("a top filter after a context filter, with fields of several related tables")
             tests = [self.sql(x) for x in kept]
             if None in tests:
                 raise Unsupported("a top filter after a context filter that has no expected-value rule")

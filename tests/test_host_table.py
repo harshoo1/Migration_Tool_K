@@ -36,6 +36,11 @@ def top(count, by, how="none:Boss:nk"):
 
 
 JOE = "<filter class='categorical' column='[d].[none:Boss:nk]'><groupfilter function='member' level='[none:Boss:nk]' member='&quot;Joe&quot;'/></filter>"
+def first(field, value):
+    return (f"<filter class='categorical' column='[d].[none:{field}:nk]' context='true'><groupfilter function='member' level='[none:{field}:nk]' "
+            f"member='&quot;{value}&quot;'/></filter>")
+
+
 PLAIN = "derivation='Sum' name='[sum:Sales:qk]' type='quantitative'></column-instance>"
 SHEETS = {
     "pay": sheet("pay", [CUST], ["usr:pay:qk"]), "pay in all": sheet("pay in all", [], ["usr:pay:qk"]),
@@ -56,11 +61,20 @@ SHEETS = {
     "best by pay": sheet("best by pay", [BOSS], ["sum:Sales:qk"], filters=top(1, "[pay]")),
     "best by customers": sheet("best by customers", [BOSS], ["sum:Sales:qk"], filters=top(1, "[big cust]")),
     "best latest": sheet("best latest", [BOSS], ["sum:Sales:qk"], filters=top(1, "[latest]")),
+    "best of the south": sheet("best of the south", [CUST], ["sum:Sales:qk"], filters=base.top(1, "SUM([Sales])") + first("Region", "South")),
+    "best payer of the south": sheet("best payer of the south", [CUST], ["usr:pay:qk"], filters=base.top(1, "SUM([Sales])") + first("Region", "South")),
+    "best pay in the south": sheet("best pay in the south", [CUST], ["sum:Sales:qk"], filters=base.top(1, "[pay]") + first("Region", "South")),
+    # Refused: the filter that comes first is on another table, or the total holds a FIXED formula.
+    "best under sue": sheet("best under sue", [CUST], ["sum:Sales:qk"], filters=base.top(1, "SUM([Sales])") + first("Boss", "Sue")),
+    "best big in the south": sheet("best big in the south", [CUST], ["sum:Sales:qk"], filters=base.top(1, "[big cust]") + first("Region", "South")),
     # Refused: a rate counts once for each boss, so orders do not decide it.
     "best rate": sheet("best rate", [CUST], ["sum:Sales:qk"], filters=base.top(1, "SUM([Rate])")),
     # Refused: every order matches both rows of the switch, so there is no single row to look up.
     "switched": sheet("switched", [CUST], ["usr:switched:qk"]),
 }
+
+
+REFUSED = ("switched", "best rate", "best under sue", "best big in the south")
 
 
 def book(folder: Path) -> Path:
@@ -80,7 +94,7 @@ def done(tmp_path_factory):
 
 @pytest.mark.parametrize("name", SHEETS)
 def test_status(done, name):
-    assert (done[1][name]["status"] == "manual") == (name in ("switched", "best rate")), done[1][name]
+    assert (done[1][name]["status"] == "manual") == (name in REFUSED), done[1][name]
 
 
 @pytest.mark.parametrize("name, expected", [
@@ -98,6 +112,7 @@ def test_status(done, name):
     ("best boss", {"Joe": 160}), ("most customers", {"Joe": 160}), ("best payer", {"cat": 270}), ("best by pay", {"Sue": 110}),
     ("best by customers", {"Sue": 110}),  # bob does not count: Joe 100, Sue 20 + 90
     ("best latest", {"Sue": 110}),  # 2024: Joe 50, Sue 110
+    ("best of the south", {"cat": 90}), ("best pay in the south", {"cat": 90}), ("best payer of the south", {"cat": 270}),  # over all regions ann is first
     ("rank of bosses", {"Joe": 1, "Sue": 2}),
 ])
 def test_numbers(done, name, expected):

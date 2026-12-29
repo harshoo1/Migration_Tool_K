@@ -25,7 +25,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group B: filters (`workbook.py`, `sheets.py`)
 
-**27. Top N: what is left.** Together with a context filter (Northwind `Highest Profit Margin Products`: work out the places after that filter), and a count of a table whose rows lead to several values (`Revenue by Channels`).
+**27. Top N: what is left.** After a context filter that holds a FIXED formula (Northwind `Highest Profit Margin Products`), and a count of a table whose rows lead to several values (`Revenue by Channels`).
 
 **5. Combined ("crossjoin") filters**, and `include-future` of relative dates: find a published dashboard whose data goes past the filter's day (see DECISIONS).
 
