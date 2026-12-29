@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Kind],
+    'D'[Year],
+    "Running total Sales 2", [Running total Sales]
+)

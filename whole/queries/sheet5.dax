@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'switch'[Label],
+    "Sales 1", [Sum of Sales (2)]
+)

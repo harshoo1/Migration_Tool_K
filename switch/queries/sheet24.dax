@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'by'[by],
+    TREATAS({4}, 'How many'[How many]),
+    "(row shown)", [Row shown]
+)

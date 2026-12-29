@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'later (Month)'[later (Month)],
+    TREATAS({4}, 'How many'[How many]),
+    "Sales 1", [Sum of Sales (this sheet's filter) (2)],
+    "(row shown)", [Row shown (this sheet's filter) (2)]
+)
