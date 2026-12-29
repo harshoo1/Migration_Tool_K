@@ -186,6 +186,8 @@ class Report:
             if v.hide_line:
                 style["strokeShow"] = yes(False)
             objects["lineStyles"] = [{"properties": style}]
+        if v.type.endswith("ComboChart"):  # without a second axis, both share one scale
+            objects["valueAxis"] = [{"properties": {"secShow": yes(v.second_axis)}}]
         if v.hide_category:
             objects["categoryAxis"] = [{"properties": {"show": yes(False)}}]
         if v.type in ("tableEx",) and v.fields():

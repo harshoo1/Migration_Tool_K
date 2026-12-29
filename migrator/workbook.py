@@ -416,6 +416,10 @@ class _Reader:
         sheet.names = {i: n for (_, n), i in known.items()}
         sheet.same_scale = any(e.get("attr") == "space" and e.get("synchronized") == "true" for e in t.iter("encoding"))
         axes = [p for p in t.findall("panes/pane") if p.get("x-axis-name") or p.get("y-axis-name")]
+        for p in axes:
+            on_axis = self.field(p.get("x-axis-name") or p.get("y-axis-name"), known)
+            if on_axis:
+                sheet.axis_marks.append((on_axis, p.find("mark").get("class") if p.find("mark") is not None else "Automatic"))
         on = [{self.field(e.get("column"), known) for e in p.findall("encodings/*")} for p in axes]
         sheet.uneven = set().union(*on) - set.intersection(*on) - {None} if on else set()
         for e in list(t.iter("encoding")) + list(self.xml.findall("datasources/datasource//style-rule[@element='mark']/encoding")):

@@ -33,7 +33,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group C: charts (`sheets.py`, `report.py`)
 
-**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ, except when the two axes are synchronized. Bar plus line is a combo chart in Power BI. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers.
+**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ, except when the two axes are synchronized. Done: one number as bars and one as a line, upright (`line_over_bars`). Left: bars on their side with a line, areas with a line, more than two numbers. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers.
 
 **7. Gantt bars with a length.** 5 sheets in 2 dashboards, none alone: a flow chart and a waterfall.
 

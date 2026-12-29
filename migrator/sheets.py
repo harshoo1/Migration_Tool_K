@@ -123,6 +123,7 @@ class Visual:
     notes: list[str] = field(default_factory=list)
     looks: list[str] = field(default_factory=list)
     markers: bool = False
+    second_axis: bool = False  # the line of a combined chart has a scale of its own
     hide_line: bool = False
     hide_category: bool = False
     ref_lines: list[RefLine] = field(default_factory=list)
@@ -1554,6 +1555,11 @@ class SheetConverter:
                     self.m.fields.type(i.ds, F.Ref(i.column)) in ("date", "datetime") for i in category)
         mark = next(iter(marks - {"Automatic"}), "Automatic") if len(marks) == 1 else "Automatic"
         distinct = list(dict.fromkeys(measures))
+        line = None if ticks or series or not vertical or not category else self.line_over_bars(distinct, dated)
+        if line:
+            distinct.remove(line)
+            marks = {"Bar"}
+            mark = "Bar"
         if ticks:
             marks.discard("GanttBar")
             if not marks:
@@ -1600,6 +1606,8 @@ class SheetConverter:
             v.type = "clusteredColumnChart" if vertical else "clusteredBarChart"
         else:
             v.type = "columnChart" if vertical else "barChart"
+        if line:
+            v.type, v.second_axis = "lineClusteredColumnComboChart", not self.ws.same_scale
         if category:
             self.add("Category", *category)
         elif self.v.status != "manual":
@@ -1611,6 +1619,8 @@ class SheetConverter:
             v.roles["Category"] = [Field(table, self.m.single_column(table), False, "All", sql="'All'", homes=homes)]
             v.hide_category = True
         self.add("Y", *distinct)
+        if line:
+            self.add("Y2", line)
         if series:
             self.add("Series", *series)
             known = self.m.wb.datasources[series[0].ds].columns if series[0].ds in self.m.wb.datasources else {}
@@ -1618,6 +1628,13 @@ class SheetConverter:
             v.colors = {shown.get(k, k): c for k, c in self.ws.colors.get(series[0].column, {}).items()}
         if other:
             self.add("Rows", *other)
+
+    def line_over_bars(self, measures, dated: bool) -> Instance | None:
+        """The number drawn as a line, on a sheet with one number as bars and one as a line."""
+        kinds = {i: {"Automatic": "Line" if dated else "Bar"}.get(m, m) for i, m in self.ws.axis_marks}
+        if len(measures) != 2 or len(self.ws.axis_marks) != 2 or sorted(kinds.get(m, "") for m in measures) != ["Bar", "Line"]:
+            return None
+        return next(m for m in measures if kinds[m] == "Line")
 
     def lines(self) -> None:
         """Reference lines. A line that cannot be right is left out and named: the chart itself is not wrong without it."""
@@ -1639,7 +1656,7 @@ class SheetConverter:
         if axis is None or not self.is_measure(axis):
             raise Unsupported("it does not stand on the axis of a number")
         f = self.field(axis)
-        roles = {"scatterChart": ("X", "Y")}.get(v.type, ("Y",) if v.type.endswith(("BarChart", "barChart", "ColumnChart", "columnChart", "lineChart", "AreaChart")) else ())
+        roles = {"scatterChart": ("X", "Y")}.get(v.type, ("Y",) if v.type.endswith(("BarChart", "barChart", "ColumnChart", "columnChart", "lineChart", "AreaChart", "ComboChart")) else ())
         role = next((x for x in roles if f.ref in [g.ref for g in v.roles.get(x, [])]), None)
         if role is None or v.type.startswith("hundred"):
             raise Unsupported("this chart has no axis for it")

@@ -178,6 +178,7 @@ class Worksheet:
     gradient: dict | None = None
     has_map: bool = False  # Tableau draws a map behind the marks
     names: dict[Instance, str] = field(default_factory=dict)  # Tableau's name for each field used
+    axis_marks: list[tuple[Instance, str]] = field(default_factory=list)  # (the number on an axis, its kind of mark), for sheets with several
     uneven: set[Instance] = field(default_factory=set)  # fields on the marks of some axes, but not of all
     orders: list[tuple[Instance, list[str]]] = field(default_factory=list)  # values of a field in the order set by hand
     total_orders: list[tuple[Instance, str, Instance]] = field(default_factory=list)  # (field, ASC or DESC, the total it is sorted by)
