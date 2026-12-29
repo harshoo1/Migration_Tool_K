@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    "(row shown)", [Filter on in top 2]
+)
