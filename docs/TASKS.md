@@ -10,8 +10,6 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group A: table calculations (`sheets.py`, `formula.py`, `to_dax.py`)
 
-**3. Moving calculations along weeks.** 10 sheets of Supply chain, all alone. They run along the week number (`wk`). `to_sql.py` has no week, and Tableau's first day of the week is a setting of the data source.
-
 **19. Calculations along text in a fixed order.** 10 sheets of Supply chain, all alone. A percent difference between two text values ("Last 7 Days" and "Previous 7 Days") whose order is set by hand (`manual-sort`). The order must become a number both tools share.
 
 **20. Table calculations on sheets with a field on Colour or Detail.** 6 sheets in 3 dashboards, 4 alone, two of them because of a filter. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
@@ -44,13 +42,13 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **12. Small ones.** PROPER, DATETRUNC with a changing part, and simple fixed patterns of REGEXP_REPLACE. RANDOM cannot be matched and should stay refused.
 
-**18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Weeks depend on the source's first day of the week and are refused in filters on the source.
+**18. Fiscal years and weeks.** A data source whose year does not start in January is refused as a whole. Find out from Tableau's help which formulas follow the fiscal year before converting any. Filters on the source by week are refused too, and so are weeks that start on a day other than Sunday or Monday.
 
 **13. INCLUDE and EXCLUDE.** Not needed by these 12 dashboards, but common elsewhere.
 
 ## Group E: proof and product (no conversion code)
 
-**14. Open a result in Power BI Desktop.** Needs a Windows computer. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. This closes the gate of phase 3 and is the most valuable check nobody has done.
+**14. Open a result in Power BI Desktop. Required before the first release.** Needs a Windows computer, which nobody on the project has at the moment. Everything else goes on meanwhile. Convert the sample, open the `.pbip`, compare each page with the sample in Tableau Public, and write down what looks wrong. This closes the gate of phase 3 and is the most valuable check nobody has done.
 
 **15. Compare with a real Tableau screen.** Export the data of some views from Tableau Public as CSV and compare it with `checks/*.expected.csv`. That tests our reading of Tableau, which the numbers check cannot.
 

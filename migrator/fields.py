@@ -166,6 +166,15 @@ class Fields:
             return self.counted_by_row(ds, node.args[0])
         return False
 
+    def week_start(self, ds: str, typed=None) -> int:
+        """First day of the week: 0 for Sunday, 1 for Monday. typed: the day a formula names itself."""
+        day = self.wb.datasources[ds].week_start or "sunday"
+        if typed is not None:
+            day = typed.value.lower() if isinstance(typed, F.Lit) and typed.type == "string" else "a changing day"
+        if day not in ("sunday", "monday"):
+            raise F.FormulaError(f"weeks that start on {day}")
+        return ("sunday", "monday").index(day)
+
     def is_param(self, ref: F.Ref) -> bool:
         return ref.ds == "Parameters"
 

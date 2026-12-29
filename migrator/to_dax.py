@@ -43,14 +43,15 @@ def text(value: str) -> str:
     return pieces[0] if len(pieces) == 1 else "(" + " & ".join(pieces) + ")"
 
 
+SUNDAY = "The workbook does not say on which day its weeks start. Sunday is assumed, as in the United States."
 COMPARE = {"=": "==", "!=": "<>", "<": "<", "<=": "<=", ">": ">", ">=": ">="}
 OPPOSITE = {"=": "!=", "!=": "=", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
 PARTS = {"year": "YEAR({0})", "quarter": "QUARTER({0})", "month": "MONTH({0})", "day": "DAY({0})",
          "hour": "HOUR({0})", "minute": "MINUTE({0})", "second": "SECOND({0})",
-         "weekday": "WEEKDAY({0})", "week": "WEEKNUM({0})", "dayofyear": "(INT({0}) - INT(DATE(YEAR({0}), 1, 1)) + 1)"}
+         "weekday": "WEEKDAY({0})", "week": "WEEKNUM({0}, %d)", "dayofyear": "(INT({0}) - INT(DATE(YEAR({0}), 1, 1)) + 1)"}
 TRUNC = {"year": "DATE(YEAR({0}), 1, 1)", "quarter": "DATE(YEAR({0}), QUARTER({0}) * 3 - 2, 1)",
          "month": "DATE(YEAR({0}), MONTH({0}), 1)", "day": "DATE(YEAR({0}), MONTH({0}), DAY({0}))",
-         "week": "(DATE(YEAR({0}), MONTH({0}), DAY({0})) - WEEKDAY({0}) + 1)"}
+         "week": "(DATE(YEAR({0}), MONTH({0}), DAY({0})) - WEEKDAY({0}, %d) + 1)"}
 # Null in any argument gives null, in both languages once guarded.
 SIMPLE = {
     "ABS": "ABS({0})", "SQRT": "SQRT({0})", "SQUARE": "POWER({0}, 2)", "POWER": "POWER({0}, {1})",
@@ -385,8 +386,15 @@ class ToDax:
         if not (isinstance(args[0], F.Lit) and args[0].type == "string"):
             raise Unsupported(f"{name} with a changing date part")
         part = args[0].value.lower()
-        if part == "week":
-            self.note("Weeks are assumed to start on Sunday.")
+        typed = args[{"DATEPART": 2, "DATENAME": 2, "DATETRUNC": 2, "DATEDIFF": 3}.get(name, 9):][:1]  # the first day of the week, if given
+        if part in ("week", "weekday") and name != "DATEADD":
+            monday = self.f.week_start(self.ds, *typed)
+            if part == "week" and not typed and not self.f.wb.datasources[self.ds].week_start:
+                self.note(SUNDAY)
+            if monday and (part == "weekday" and name == "DATEPART" or name == "DATEDIFF"):
+                raise Unsupported(f"{name} with '{part}' where weeks start on Monday")
+            if part == "week" and name in ("DATEPART", "DATETRUNC"):
+                return self.guarded(args[1:2], (PARTS if name == "DATEPART" else TRUNC)[part] % (monday + 1), agg)
         if name == "DATEPART" and part in PARTS:
             return self.guarded(args[1:2], PARTS[part], agg)
         if name == "DATETRUNC" and part in TRUNC:

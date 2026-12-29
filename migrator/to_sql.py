@@ -133,6 +133,13 @@ class ToSql:
             if n.name == "DATEPART":
                 return f"extract({a[0].value} from {s(a[1])})"
             return f"date_trunc('{a[0].value}', cast({s(a[1])} as timestamp))"
+        if n.name in ("DATEPART", "DATETRUNC") and isinstance(a[0], F.Lit) and a[0].value == "week":
+            day, first = f"cast({s(a[1])} as date)", self.f.week_start(self.ds, *a[2:3])
+            if n.name == "DATETRUNC":  # back to the last day on which a week starts
+                return f"cast({day} - cast(mod(extract(dow from {day}) + 7 - {first}, 7) as integer) as timestamp)"
+            # 1 January is always in week 1, and the number goes up on each day that starts a week.
+            new_year = f"cast(date_trunc('year', {day}) as date)"
+            return f"cast(floor(({day} - {new_year} + mod(extract(dow from {new_year}) + 7 - {first}, 7)) / 7.0) + 1 as integer)"
         if n.name == "DATEADD" and len(a) == 3 and isinstance(a[0], F.Lit) and a[0].value in ("day", "week", "month", "quarter", "year"):
             many, part = {"week": (7, "day"), "quarter": (3, "month"), "year": (12, "month")}.get(a[0].value, (1, a[0].value))
             return f"(cast({s(a[2])} as timestamp) + ({s(a[1])}) * {many} * INTERVAL '1' {part})"

@@ -126,6 +126,8 @@ class _Reader:
         starts = {o.get("fiscal-year-start") for o in d.iter("date-options", "column")} - {None, "", "0", "1", "january"}
         if starts:
             ds.problem = "its fiscal year does not start in January"
+        weeks = {o.get("start-of-week") for o in d.iter("date-options", "column")} - {None, ""}
+        ds.week_start = weeks.pop() if len(weeks) == 1 else "several days" if weeks else ""
         live = d.find("connection")
         named = d.find("connection/named-connections/named-connection/connection")
         ds.connection = (named if named is not None else live).get("class", "") if live is not None else ""

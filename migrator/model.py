@@ -89,6 +89,7 @@ class DataSource:
     relations: list[Relation] = field(default_factory=list)
     relation: object = None  # XML of the file or join, when there is one table
     files: dict[str, dict] = field(default_factory=dict)  # connection name -> its settings
+    week_start: str = ""  # first day of the week, such as monday. Empty if the workbook does not say
     problem: str = ""  # why every sheet on this source would show wrong numbers
 
     @property

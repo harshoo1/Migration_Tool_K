@@ -17,7 +17,7 @@ from .data import quote
 from .fields import rank_style, typed_calc, typed_part
 from .model import Instance, TableCalc, TextRun, Worksheet
 from .semantic import DATE_PARTS, DATE_TRUNCS, Model, fixed_bin
-from .to_dax import ToDax, Unsupported, quote_column, quote_table
+from .to_dax import SUNDAY, ToDax, Unsupported, quote_column, quote_table
 from .to_sql import ToSql
 from .workbook import FIELD, ROWS_OF, bare
 
@@ -210,6 +210,8 @@ class SheetConverter:
                     sql = self.sql(F.If(arms, F.Ref(i.column)))
                 return Field(table, name, False, col.caption, col.datatype, i.column, sql, homes)
             name = self.m.date_column(i.ds, i.column, i.derivation)
+            if i.derivation.startswith("Week") and i.derivation != "Weekday" and not self.m.wb.datasources[i.ds].week_start and SUNDAY not in self.v.notes:
+                self.v.check(SUNDAY)
             return Field(table, name, False, f"{i.derivation.replace('-Trunc', '')} of {col.caption}",
                          "integer" if i.derivation in DATE_PARTS else "date", i.column, sql, homes)
         except (Unsupported, F.FormulaError) as e:
@@ -660,9 +662,10 @@ class SheetConverter:
         step = {"Year": "k0", "Quarter": "k0", "Month": "k0", "Day": "k0", "Year-Trunc": "extract(year from k0)",
                 "Quarter-Trunc": "extract(year from k0) * 4 + extract(quarter from k0)", "Month-Trunc": months,
                 "Day-Trunc": "cast(k0 as date) - DATE '1900-01-01'",
+                "Week": "k0", "Week-Trunc": "(cast(k0 as date) - DATE '1900-01-01') / 7",
                 "None": "k0 - DATE '1900-01-01'" if d.kind == "date" else None if d.kind != "datetime" else ""}.get(how, "")
         if step == "":
-            raise Unsupported("a moving calculation along weeks or times")
+            raise Unsupported("a moving calculation along times")
         if step:
             self.v.must_hold.append((f"SELECT coalesce(count(distinct {step}) = max({step}) - min({step}) + 1, true) FROM {cells}",
                                      "A moving calculation runs over dates with gaps, which Tableau may fill."))

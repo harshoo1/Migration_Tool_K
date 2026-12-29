@@ -16,7 +16,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     env:
-      BOOKS: sample related calcs blends top whole filtered typed hidden marks s2 s4 s5 s5-2 s6
+      BOOKS: sample related calcs blends top whole filtered typed hidden marks weeks s2 s4 s5 s5-2 s6
       # Public tutorial workbooks, fetched for the check and not kept here.
       TUTORIALS: https://github.com/berkayalan/Tableau-Tutorials.git
       TUTORIALS_AT: e3d0e0c2e68a7a81a7d904f2954e8a414ff4ea86
@@ -34,7 +34,7 @@ jobs:
           New-Item -ItemType Directory -Force books/related, books/calcs, books/blends, books/top, books/whole, work | Out-Null
           Copy-Item sample_dashboards books/sample -Recurse
           $env:PYTHONPATH = "tests"
-          python -c "import test_related, test_calcs, test_blends_maps, test_top_moving, test_whole_sheet, test_source_filter, test_typed_calcs, test_calc_filters, test_marks, pathlib as p; test_related.book(p.Path('books/related')); test_calcs.book(p.Path('books/calcs')); test_blends_maps.book(p.Path('books/blends')); test_top_moving.book(p.Path('books/top')); test_whole_sheet.book(p.Path('books/whole')); test_source_filter.book(p.Path('books/filtered')); test_typed_calcs.book(p.Path('books/typed')); test_calc_filters.book(p.Path('books/hidden')); test_marks.book(p.Path('books/marks'))"
+          python -c "import test_related, test_calcs, test_blends_maps, test_top_moving, test_whole_sheet, test_source_filter, test_typed_calcs, test_calc_filters, test_marks, test_weeks, pathlib as p; test_related.book(p.Path('books/related')); test_calcs.book(p.Path('books/calcs')); test_blends_maps.book(p.Path('books/blends')); test_top_moving.book(p.Path('books/top')); test_whole_sheet.book(p.Path('books/whole')); test_source_filter.book(p.Path('books/filtered')); test_typed_calcs.book(p.Path('books/typed')); test_calc_filters.book(p.Path('books/hidden')); test_marks.book(p.Path('books/marks')); test_weeks.book(p.Path('books/weeks'))"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           git init -q tutorials
           git -C tutorials fetch -q --depth 1 $env:TUTORIALS $env:TUTORIALS_AT
