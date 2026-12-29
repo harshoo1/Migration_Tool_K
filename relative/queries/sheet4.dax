@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Kind],
+    "Sales 1", [Sum of Sales (this sheet's filter) (2)],
+    "(row shown)", [Row shown (this sheet's filter)]
+)
