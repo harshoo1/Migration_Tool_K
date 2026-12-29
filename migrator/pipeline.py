@@ -260,7 +260,8 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
                 return source.query(sql)
             rows = numbers(v.sql)
             if v.context_sql and not same_rows(rows, numbers(v.context_sql)):
-                visuals[v.sheet].manual("Tableau applies its context filter before a FIXED formula. That gives other numbers here, and has no rule yet.")
+                visuals[v.sheet].manual("Tableau applies its context filter before a FIXED formula. That gives other numbers here, and a category depends on it.")
+                v.late = True
                 v.sql_problem = "the sheet is not fully converted"
                 return False
         except Exception as e:  # the engine rejected the query: report it, keep going
@@ -278,8 +279,13 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
             done[v.sheet] = len(rows)
         return True
 
-    for v in visuals.values():
-        save(v, converter, "")
+    late = set()
+    for ws in wb.worksheets:
+        v = visuals[ws.name]
+        if not save(v, converter, "") and v.late:
+            late.add(ws.name)
+            visuals[ws.name] = converter.convert(ws, late=True)
+            save(visuals[ws.name], converter, "")
     # One saved parameter value proves little, so try a few others from its list.
     for p in wb.parameters.values():
         others = [m for m in p.members if m != p.value] if p.domain == "list" else []
@@ -288,7 +294,7 @@ def expected_numbers(visuals, converter, wb, files, folder: Path, emit) -> dict[
             for ws in wb.worksheets:
                 v = visuals[ws.name]
                 if v.sheet in done:
-                    other = conv.convert(ws)
+                    other = conv.convert(ws, late=ws.name in late)
                     if other.sql != v.sql:  # the sheet depends on this parameter
                         save(other, conv, f"{p.caption} = {value}")
     dump(folder / "_index.json", index)

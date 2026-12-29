@@ -27,8 +27,6 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group B: filters (`workbook.py`, `sheets.py`)
 
-**26. FIXED formulas after a context filter.** 16 sheets in 2 dashboards (Northwind 13, Game Log 3), all alone: the best next task. Tableau filters first. The DAX must work the formula out over the rows that pass, inside a measure of this sheet, because a calculated column does not know the sheet. `ToDax(inline=True)` already does that for parameters. `after_context` in `sheets.py` tests the result.
-
 **27. Top N of the second pilot kind.** Ordered by a total of another related table (5 sheets), or by a formula with FIXED and dimensions (5 sheets).
 
 **5. Relative dates and combined ("crossjoin") filters.** 5 sheets. Relative dates move with today's date: decide how the expected numbers are fixed to a day.

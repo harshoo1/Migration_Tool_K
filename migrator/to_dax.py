@@ -77,9 +77,13 @@ ONCE = {"SUM", "AVG", "COUNT", "MEDIAN", "PERCENTILE", "STDEV", "STDEVP", "VAR",
 class ToDax:
     """One translation. Collects notes and the parameters it used."""
 
-    def __init__(self, fields: Fields, names, ds: str, inline: bool = False):
-        """inline: the result goes into a measure, where filters of the sheet are active."""
-        self.inline = inline
+    def __init__(self, fields: Fields, names, ds: str, inline: bool = False, context: tuple = ()):
+        """inline: the result goes into a measure, where filters of the sheet are active.
+
+        context: the sheet's context filters, if FIXED formulas must be worked out after them.
+        """
+        self.inline, self.context = inline, context
+        self.first: dict = {}  # what is worked out once, before any row loop: (its name, its DAX)
         self.f, self.names, self.ds = fields, names, ds
         self.notes: list[str] = []
         self.params: dict[str, str] = {}
@@ -96,9 +100,10 @@ class ToDax:
 
     def wrap(self, dax: str) -> str:
         """Read parameters once, outside any row loop."""
-        if not self.params:
+        if not self.params and not self.first:
             return dax
         lines = [f"VAR {v} = {self.names.param_measure(p)}" for p, v in self.params.items()]
+        lines += [f"VAR {v} = {x}" for v, x in self.first.values()]
         return "\n".join(lines) + "\nRETURN\n    " + dax
 
     def note(self, message: str) -> None:
@@ -109,6 +114,31 @@ class ToDax:
 
     def type(self, n) -> str:
         return self.f.type(self.ds, n)
+
+    def in_place(self, name: str) -> bool:
+        """True if a row formula cannot be a calculated column, because its value depends on the sheet."""
+        return self.f.uses_param(self.ds, name) or bool(self.context) and self.f.holds_lod(self.ds, F.Ref(name))
+
+    def once_before(self, key, dax) -> str:
+        """Work something out once, outside every row loop, and give its name. dax: a function that writes it."""
+        if key not in self.first:
+            text = dax()  # this can add what it needs, which then comes first
+            self.first[key] = (f"_f{len(self.first) + 1}", text)
+        return self.first[key][0]
+
+    def passing(self, home: str) -> str:
+        """The rows that pass the sheet's context filters. A formula inside such a filter still reads all rows."""
+        if any(self.f.home(self.ds, c) != home for c in self.context):
+            raise Unsupported("a context filter on another related table than the FIXED formula")
+
+        def rows():
+            context, self.context = self.context, ()
+            try:
+                tests = " && ".join(self.truth(c, False) for c in context)
+            finally:
+                self.context = context
+            return f"FILTER(ALL({quote_table(self.names.table(self.ds, home))}), {tests})"
+        return self.once_before(("passing", home), rows)
 
     def nullable(self, n) -> bool:
         if isinstance(n, F.Lit):
@@ -192,10 +222,12 @@ class ToDax:
         if self.f.is_agg(self.ds, n.name):
             if not agg:
                 raise Unsupported(f"[{n.name}] is an aggregate used inside a row formula")
+            if self.context and self.f.holds_lod(self.ds, n):
+                return "(" + self.agg(self.f.tree(self.ds, n.name)) + ")"
             return self.names.measure_for(self.ds, n.name)
         if agg:
             raise Unsupported("a row field is used without an aggregation")
-        if self.f.uses_param(self.ds, n.name):
+        if self.in_place(n.name):
             # Calculated columns are fixed at refresh, so a formula that reads a
             # parameter is worked out in place instead.
             return "(" + self.row(self.f.tree(self.ds, n.name)) + ")"
@@ -240,8 +272,15 @@ class ToDax:
             raise Unsupported("a level-of-detail expression that reads a parameter")
         if any(self.f.node_uses_param(self.ds, d) for d in n.dims):
             raise Unsupported("a level-of-detail expression grouped by a formula that reads a parameter")
+        if self.context and any(self.f.holds_lod(self.ds, d) for d in n.dims):
+            raise Unsupported("a FIXED formula grouped by another one, after a context filter")
+        if self.context and not n.dims:
+            keep, everywhere = f"KEEPFILTERS({self.passing(self.f.home(self.ds, n))})", len(self.f.wb.datasources[self.ds].table_ids) > 1
+            table = "" if everywhere else quote_table(self.names.table(self.ds, self.f.home(self.ds, n)))
+            return self.once_before(n, lambda: f"CALCULATE({self.agg(n.expr)}, ALL({table}), {keep})")
         table = quote_table(self.names.table(self.ds, self.f.home(self.ds, n)))
         inner = self.agg(n.expr)
+        keep = f", KEEPFILTERS({self.passing(self.f.home(self.ds, n))})" if self.context else ""
         everywhere = self.inline and len(self.f.wb.datasources[self.ds].table_ids) > 1
         if not n.dims:
             return f"CALCULATE({inner}, ALL({'' if everywhere else table}))"
@@ -249,10 +288,10 @@ class ToDax:
         if everywhere:  # filters on related tables must not reach it either
             self.n += 1
             lets = " ".join(f"VAR _d{self.n}_{i} = {c}" for i, c in enumerate(columns))
-            keep = ", ".join(f"TREATAS({{_d{self.n}_{i}}}, {c})" for i, c in enumerate(columns))
-            return f"({lets} RETURN CALCULATE({inner}, ALL(), {keep}))"
+            same = ", ".join(f"TREATAS({{_d{self.n}_{i}}}, {c})" for i, c in enumerate(columns))
+            return f"({lets} RETURN CALCULATE({inner}, ALL(), {same}{keep}))"
         dims = ", ".join(columns)
-        return f"CALCULATE({inner}, ALLEXCEPT({table}, {dims}))"
+        return f"CALCULATE({inner}, ALLEXCEPT({table}, {dims}){keep})"
 
     # ---- truth --------------------------------------------------------------
 
@@ -448,7 +487,7 @@ class ToDax:
             if name != "COUNT":
                 raise Unsupported(f"{name} of a whole table")
             return f"COUNTROWS({table})"
-        column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.f.uses_param(self.ds, arg.name)
+        column = isinstance(arg, F.Ref) and not self.f.is_param(arg) and not self.in_place(arg.name)
         rows = table
         if name in ONCE and self.f.holds_lod(self.ds, arg) and not self.f.counted_by_row(self.ds, arg):
             # Tableau takes each result of a level-of-detail expression once, not once per row.

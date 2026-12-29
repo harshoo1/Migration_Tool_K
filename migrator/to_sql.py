@@ -117,6 +117,9 @@ class ToSql:
     def call(self, n: F.Call) -> str:
         s, a = self.sql, n.args
         if F.is_aggregate(n):
+            one = self.f.lod(self.ds, a[0])
+            if n.name in ("SUM", "AVG", "MEDIAN") and one is not None and not one.dims and one.kind in ("FIXED", "TABLE"):
+                return f"(CASE WHEN count(*) > 0 THEN {s(one)} END)"  # one result, so its total is that result
             if n.name in ONCE and self.f.holds_lod(self.ds, a[0]) and not self.f.counted_by_row(self.ds, a[0]):
                 raise Unsupported("no expected value for a total of level-of-detail results inside a longer formula")
             if isinstance(a[0], F.Ref) and self.f.type(self.ds, a[0]) == "table":

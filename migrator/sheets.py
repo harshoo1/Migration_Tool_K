@@ -97,6 +97,7 @@ class Visual:
     must_hold: list = field(default_factory=list)  # (SQL that must be true in the data, what is wrong otherwise)
     sql: str | None = None
     sql_problem: str | None = None
+    late: bool = False  # it needs FIXED formulas worked out after its context filters
     context_sql: str | None = None  # the same numbers with FIXED formulas worked out after the context filters
 
     def manual(self, message: str) -> None:
@@ -123,7 +124,8 @@ class SheetConverter:
     def __init__(self, model: Model, params: dict[str, str] | None = None):
         self.m, self.params = model, params or {}  # parameter values to use instead of the saved ones
 
-    def convert(self, ws: Worksheet) -> Visual:
+    def convert(self, ws: Worksheet, late: bool = False) -> Visual:
+        """late: work FIXED formulas out after the context filters, inside the measures of this sheet."""
         v = Visual(ws.name, "tableEx")
         used = [i.ds for i in ws.rows + ws.cols + [e for _, e in ws.encodings] if i.ds in self.m.wb.datasources]
         # In a blend, the first source listed is the primary one: it decides which rows show.
@@ -139,12 +141,16 @@ class SheetConverter:
         self.many = len(source.table_ids) > 1
         self.filter_homes = []
         self.context = []  # the context filters: (their table, their SQL)
+        self.late: tuple = ()  # the same as formulas, if FIXED formulas are worked out after them
+        self.late_sql = {}
         self.v, self.ws, self.gates, self.where = v, ws, [], []
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home = [], ""
         self.calc_filters: list = []  # filters on table calculations, as the workbook has them
         self.keeps: list[Field] = []  # measures that are 1 where a total passes its filter
         self.calc_keeps: list[tuple[Field, object]] = []  # filtered table calculations, and the filter of each
+        if late:
+            self.read_context()
         self.filters()
         self.make_total_filters()
         self.layout()
@@ -159,6 +165,43 @@ class SheetConverter:
         self.expected()
         self.after_context()
         return v
+
+    def read_context(self) -> None:
+        """The context filters, needed before any formula is written."""
+        try:
+            for f in self.ws.filters:
+                if f.context and f.kind != "all" and not f.field.special:
+                    if f.field.ds != self.ds or f.kind not in ("in", "notin", "range") or self.is_measure(f.field) or f.field.table_calc:
+                        raise Unsupported("a FIXED formula after this kind of context filter")
+                    node = self.tree(f.field)
+                    self.late += (condition(node, f, self.m.fields.type(self.ds, node)),)
+            for node in self.late:
+                home, test = self.m.fields.home(self.ds, node) if self.many else "", self.sql(node)
+                if test is None:
+                    raise Unsupported("a FIXED formula after this kind of context filter")
+                self.late_sql.setdefault(home, []).append(test.replace("{fixed:", "{table:"))
+        except (Unsupported, F.FormulaError) as e:
+            self.v.manual(f"Not converted: {e}.")
+
+    def passing(self, home: str, tests: list[str]) -> str:
+        """SQL for the rows of a table that pass the context filters."""
+        return f"(SELECT * FROM {{table:{home}}}{f' AS {quote(home)}' if self.many else ''} WHERE {' AND '.join(tests)})"
+
+    def after(self, sql):
+        """The SQL of a formula whose FIXED parts are worked out after the context filters."""
+        if isinstance(sql, tuple):  # what once() gives
+            return [self.after(k) for k in sql[0]], self.after(sql[1]), sql[2]
+        for home, tests in self.late_sql.items() if sql else ():
+            sql = sql.replace(f"{{fixed:{home}}}", self.passing(home, tests))
+        return sql
+
+    def dax(self) -> ToDax:
+        return ToDax(self.m.fields, self.m.names, self.ds, inline=True, context=self.late)
+
+    def state(self, *nodes) -> tuple:
+        """What a measure depends on besides its formula: the filters of this sheet that it applies itself."""
+        parts = [*nodes, *(g.node if isinstance(g, TopSet) else g for g in self.gates)]
+        return (*self.gates, *(("after", c) for c in self.late if any(self.m.fields.holds_lod(self.ds, n) for n in parts)))
 
     # ---- fields --------------------------------------------------------------
 
@@ -248,6 +291,9 @@ class SheetConverter:
         for g in self.gates:
             if isinstance(g, TopSet):
                 dax = f"CALCULATE({dax}, KEEPFILTERS({g.dax(t)}))"
+                continue
+            if g in self.late:  # a context filter: a FIXED formula inside it reads all rows
+                dax = f"CALCULATE({dax}, KEEPFILTERS({t.passing(self.m.fields.home(self.ds, g))}))"
                 continue
             table = self.m.names.table(self.ds, self.m.fields.home(self.ds, g))
             dax = f"CALCULATE({dax}, KEEPFILTERS(FILTER({quote_table(table)}, {t.truth(g, False)})))"
@@ -579,12 +625,12 @@ class SheetConverter:
             return F.Given(f.ref, sql, f.kind)
         node = change(fields.tree(i.ds, i.column))
         self.one_home([*bases, *along, *rest])
-        t = ToDax(fields, self.m.names, self.ds, inline=True)
+        t = self.dax()
         table = self.m.names.table(self.ds, self.calc_home)
         dax = t.wrap(f"IF({self.no_rows(table)}, BLANK(), {t.agg(node)})")
         for n in t.notes:
             self.v.check(n)
-        key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), tuple(self.gates), self.hand_orders(along))
+        key = ("composed", self.ds, i.column, tuple(f.ref for f in along), tuple(f.ref for f in rest), self.state(node), self.hand_orders(along))
         if key not in self.m.by_key:
             self.m.add_measure(self.ds, key, col.caption, dax, col.fmt, table)
         sql = self.sql(node) if all(f.sql for f in bases) else None
@@ -596,9 +642,9 @@ class SheetConverter:
         """DAX that is true where the sheet has no rows. each: for a row of a list, not for the current cell."""
         if not self.gates:
             return f"ISEMPTY(CALCULATETABLE({quote_table(table)}))" if each else f"ISEMPTY({quote_table(table)})"
-        key = ("rows", self.ds, table, tuple(self.gates))  # a filter by parameter works inside measures only
+        key = ("rows", self.ds, table, self.state())  # a filter by parameter works inside measures only
         if key not in self.m.by_key:
-            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
+            t = self.dax()
             self.m.add_measure(self.ds, key, "Rows that pass the parameter", t.wrap(self.gate(f"COUNTROWS({quote_table(table)})", t)), table=table)
         return f"ISBLANK([{self.m.by_key[key]}])"
 
@@ -784,27 +830,27 @@ class SheetConverter:
 
     def gated(self, node, name: str, label: str, kind: str, fmt=None, column: str = "") -> Field:
         """A measure that also applies the sheet's parameter-driven filters."""
-        key = ("sheet", self.ds, node, tuple(self.gates))
+        key = ("sheet", self.ds, node, self.state(node))
         homes = self.homes(node)
         table = self.m.names.table(self.ds, next(iter(homes)) if len(homes) == 1 else "")
         if key not in self.m.by_key:
-            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
+            t = self.dax()
             dax = self.gate(t.agg(node), t)
             for n in t.notes:
                 self.v.check(n)
             taken = name.lower() in self.m.names.taken_measures
-            self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and self.gates else ""), t.wrap(dax), fmt, table)
+            self.m.add_measure(self.ds, key, name + (" (this sheet's filter)" if taken and key[3] else ""), t.wrap(dax), fmt, table)
         once = self.once(node)
-        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.sql(node), homes, once=once)
+        return Field(table, self.m.by_key[key], True, label, kind, column, None if once else self.after(self.sql(node)), homes, once=self.after(once) if once else None)
 
     def cell_text(self, i: Instance) -> Field | None:
         """A category shown as text in a grid cell."""
         plain = self.field(i)
         if plain is None or plain.measure:
             return plain
-        key = ("text", self.ds, plain.name, tuple(self.gates))
+        key = ("text", self.ds, plain.name, self.state())
         if key not in self.m.by_key:
-            t = ToDax(self.m.fields, self.m.names, self.ds, inline=True)
+            t = self.dax()
             dax = f"CONCATENATEX(VALUES({plain.ref}), {plain.ref}, UNICHAR(10), {plain.ref})"
             self.m.add_measure(self.ds, key, plain.label + " (text)", t.wrap(self.gate(dax, t)), table=plain.table)
         sql = f"string_agg(distinct cast({plain.sql} as text), '\n')" if plain.sql else None
@@ -863,7 +909,10 @@ class SheetConverter:
             self.context.append((self.m.fields.home(self.ds, F.Ref(i.column)) if self.many else "", self.where[-1]))
         no_blanks = f.kind == "range" or (f.kind == "in" and None not in f.values)
         self.filter_homes.append((self.m.fields.home(self.ds, F.Ref(i.column)), no_blanks))
-        if self.m.fields.uses_param(i.ds, i.column):
+        late = self.late and not f.context and self.m.fields.holds_lod(i.ds, F.Ref(i.column))
+        if late:
+            self.where[-1] = self.after(self.where[-1])
+        if late or self.m.fields.uses_param(i.ds, i.column):
             self.gates.append(node)
             return
         target = self.field(Instance(i.ds, i.column, i.derivation, i.type))
@@ -1481,15 +1530,19 @@ class SheetConverter:
     def after_context(self) -> None:
         """Tableau applies context filters before FIXED formulas, and the DAX works those out over all rows.
 
-        So the numbers are worked out both ways, and the sheet is refused when they differ.
+        So the numbers are worked out both ways, and the sheet is converted again when they differ. Then its
+        measures apply the context filters themselves, and only its categories are left to test.
         """
         v = self.v
         if not self.context or v.status == "manual":
             return
         if v.sql is None:
-            shown = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings] + [f.field for f in self.ws.filters]
+            shown = self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings] + [f.field for f in self.ws.filters if not f.context]
+            if self.late:
+                shown = [i for i in self.ws.rows + self.ws.cols + [e for _, e in self.ws.encodings] if not self.is_measure(i)]
             if any(isinstance(n, F.Lod) for i in shown if i.ds == self.ds and not i.special for n in self.whole(F.Ref(i.column))):
                 v.manual("Tableau applies its context filter before a FIXED formula, and whether that changes the numbers could not be tested.")
+                v.late = not self.late
             return
         homes = set(re.findall(r"\{fixed:([^}]*)\}", v.sql))
         if not homes:
@@ -1497,11 +1550,10 @@ class SheetConverter:
         if any(h != home for h, _ in self.context for home in homes):
             v.manual("Its context filter and its FIXED formula are on different related tables, and Tableau applies the filter first.")
             return
-        tests = " AND ".join(test for _, test in self.context)
+        tests = [test for _, test in self.context]
         v.context_sql = v.sql
         for home in homes:
-            name = f" AS {quote(home)}" if self.many else ""
-            v.context_sql = v.context_sql.replace(f"{{fixed:{home}}}", f"(SELECT * FROM {{table:{home}}}{name} WHERE {tests})")
+            v.context_sql = v.context_sql.replace(f"{{fixed:{home}}}", self.passing(home, tests))
 
     def expected(self) -> None:
         v = self.v

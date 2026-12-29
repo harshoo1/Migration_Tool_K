@@ -10,7 +10,10 @@ import test_top_moving as base
 from migrator.pipeline import run
 from test_top_moving import BACK, FOUR, ITEM, SUM, TYPED, YEAR, YEAR_2020, calc, moving, only, sheet, top
 
-FORMULAS = {"per item": "AVG({FIXED [Item] : SUM([Sales])})", "before last": "b~[Year] < {MAX([Year])}", "before": "LOOKUP(SUM([Sales]), -1)", "place": "INDEX()", "run": "RUNNING_SUM(SUM([Sales]))"}
+FORMULAS = {"per item": "AVG({FIXED [Item] : SUM([Sales])})", "before last": "b~[Year] < {MAX([Year])}", "before N": "b~[Year] <= {MAX([Year])} - [Parameters].[N]",
+            "in last": "b~[Year] = {MAX([Year])}",
+            "last year": "SUM(IF [Year] = {MAX([Year])} THEN [Sales] END)", "share": "SUM([Sales]) / SUM({SUM([Sales])})",
+            "before": "LOOKUP(SUM([Sales]), -1)", "place": "INDEX()", "run": "RUNNING_SUM(SUM([Sales]))"}
 CHANGE = calc("Difference", "Columns", BACK, diff_options="Relative")
 AVERAGE = moving(-1, 0).replace("'Rows'", "'Columns'")
 DOWN = TYPED.format("Columns")
@@ -29,6 +32,16 @@ def without(item, kind="kind='hide'"):
 
 LAST = ("<filter class='categorical' column='[d].[none:before last:nk]' context='true'>"
         "<groupfilter function='member' level='[none:before last:nk]' member='true'/></filter>")
+
+
+IN_LAST = LAST.replace("before last", "in last").replace(" context='true'", "")
+
+
+def known(text):
+    """Declare the fields that LAST and IN_LAST filter by."""
+    end = "</datasource-dependencies>"
+    return text.replace(end, "".join(f"<column-instance column='[{n}]' derivation='None' name='[none:{n}:nk]' type='nominal'/>"
+                                     for n in ("before last", "before N", "in last")) + end)
 
 
 def by_total(direction="DESC"):
@@ -55,17 +68,21 @@ SHEETS = {
     "running by total": sheet("running by total", [ITEM], calc=calc("CumTotal", "Columns"), filters=NO_TIE + by_total()),
     "top 2 with place": sheet("top 2 with place", [ITEM], calc=DOWN, filters=top(2) + by_total(), column="place"),
     "context, same numbers": sheet("context, same numbers", [], calc="", filters=only("a", "b", extra="context='true'"), column="per item"),
-    "context by a fixed formula": sheet("context by a fixed formula", [ITEM], calc="", filters=LAST).replace(
-        "</datasource-dependencies>", "<column-instance column='[before last]' derivation='None' name='[none:before last:nk]' type='nominal'/></datasource-dependencies>"),
-    # Refused, because the result would be a guess:
+    "context by a fixed formula": known(sheet("context by a fixed formula", [ITEM], calc="", filters=LAST)),
     "context, other numbers": sheet("context, other numbers", [], calc="", filters=YEAR_2020.format("context='true'"), column="per item"),
+    "context, last year": known(sheet("context, last year", [ITEM], calc="", filters=LAST, column="last year")),
+    "context, by a parameter": known(sheet("context, by a parameter", [ITEM], calc="", filters=LAST.replace("before last", "before N"), column="last year")),
+    "context, share": sheet("context, share", [ITEM], calc="", filters=only("a", "b", extra="context='true'"), column="share"),
+    "context, then a filter": known(sheet("context, then a filter", [ITEM], calc="", filters=LAST + IN_LAST)),
+    # Refused, because the result would be a guess:
+    "context, category": known(sheet("context, category", ["none:in last:nk"], calc="", filters=LAST)),
     "place by total, tie": sheet("place by total, tie", [ITEM], calc=DOWN, filters=by_total(), column="place"),
     "place by total, by year": sheet("place by total, by year", [ITEM], [YEAR], DOWN, FOUR + by_total(), "place"),
     "value missing": sheet("value missing", [ITEM], calc=CHANGE, filters=BAD),
     "turned round": sheet("turned round", [ITEM], calc=CHANGE, filters=order("e", "a", "c", "b", "d", direction="DESC")),
     "unknown kind": sheet("unknown kind", [ITEM], filters=without("a", "kind='other'")),
 }
-REFUSED = list(SHEETS)[17:]
+REFUSED = list(SHEETS)[22:]
 
 
 def book(folder: Path) -> Path:
@@ -110,8 +127,14 @@ def test_calculations_follow_the_order_of_a_total(done):
     assert values(done, "top 2 with place") == {"a": 1, "b": 2}
 
 
-def test_a_context_filter_that_does_not_change_a_fixed_formula(done):
-    assert values(done, "context, same numbers") == {"": 55}  # a 60 and b 50. Refused when only 2020 counts: Tableau filters first.
+def test_fixed_formulas_come_after_context_filters(done):
+    assert values(done, "context, same numbers") == {"": 55}  # a 60 and b 50
+    assert values(done, "context, other numbers") == {"": 19}  # 2020 only: a 10, b 30, c 10, d 40, e 5. Over all rows it is 39.
+    # The filter leaves 2020 and 2021, so the last year is 2021, not 2022.
+    assert values(done, "context, last year") == {"a": 20, "b": 5, "c": 10, "d": 0, "e": None}
+    assert values(done, "context, then a filter") == {"a": 20, "b": 5, "c": 10, "d": 0}
+    assert values(done, "context, by a parameter") == values(done, "context, last year")  # the parameter is 1
+    assert values(done, "context, share") == {"a": 0.545455, "b": 0.454545}  # of 110, not of 195
 
 
 def test_a_fixed_formula_inside_a_context_filter_reads_all_rows(done):
