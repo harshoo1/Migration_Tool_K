@@ -1199,7 +1199,11 @@ class SheetConverter:
         for i in shown:
             if i.ds != self.ds or not self.is_measure(i) or self.placeholder(i):
                 continue
-            for n in self.whole(self.tree(i)):
+            try:
+                parts = list(self.whole(self.tree(i)))
+            except F.FormulaError:
+                continue  # a missing field, already reported
+            for n in parts:
                 if (isinstance(n, F.Call) and n.name in ("SUM", "COUNT") and self.m.fields.free(self.ds, n.args[0])
                         and not (n.name == "SUM" and self.m.fields.is_zero(self.ds, n.args[0]))):
                     self.v.manual("It totals a constant beside categories, in a source of several related tables. How often Tableau counts it is not known.")

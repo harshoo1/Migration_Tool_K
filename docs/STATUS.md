@@ -46,7 +46,7 @@ Commit `b43d221`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: categories that a parameter switches | 11 | 0 | 0 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
-Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 20 figures were also compared with Tableau's own screen, and agree.
+Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 50 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
 
 ## Real dashboards
 

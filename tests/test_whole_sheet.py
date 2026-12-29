@@ -35,7 +35,7 @@ FORMULAS = {  # name: (type, formula)
     "busiest": ("integer", f"{{FIXED : MAX(IF YEAR([Date]) = {YEAR} THEN {MONTHLY} END)}}"),
     "all cy": ("integer", "{SUM([cy])}"), "cust cy": ("integer", "{FIXED [Cust] : SUM([cy])}"),
     "days": ("integer", f"IF YEAR([Date]) = {YEAR} THEN DATEDIFF('day', [Date], [Ship]) END"),
-    "half": ("real", "0.5"),
+    "half": ("real", "0.5"), "lost": ("real", "[Gone] + 1"),
     "share": ("real", "IF [Region] = 'North' THEN {FIXED [Cust] : SUM([Sales])} END"),
     "latest": ("integer", "IF [Date] = {MAX([Date])} THEN [Sales] END"),
     "month before": ("integer", "IF DATETRUNC('month', [Date]) = DATEADD('month', -1, {MAX(DATETRUNC('month', [Date]))}) THEN [Sales] END"),
@@ -99,6 +99,7 @@ SHEETS = {
     "bare": sheet("bare", ["none:bare:nk"], [SALES]),
     # Refused:
     "constant": sheet("constant", [], ["sum:half:qk"]), "constant by boss": sheet("constant by boss", [BOSS], ["sum:half:qk"]),
+    "lost field": sheet("lost field", [BOSS], ["sum:lost:qk"]),
     "mixed detail": sheet("mixed detail", [BOSS], ["sum:share:qk"]),
     "large places": sheet("large places", [CUST], ["usr:place:qk"], filters=ATLEAST_90),
     "place by boss": sheet("place by boss", [BOSS], ["usr:place:qk"]),
@@ -215,6 +216,10 @@ def test_a_constant_belongs_to_no_related_table(done):
     # Tableau counts it once, not once for each order. Beside a category that is not known.
     assert rows(done, "constant") == [("0.5",)]
     assert done[1]["constant by boss"]["status"] == "manual"
+
+
+def test_a_field_missing_from_the_workbook_is_reported(done):
+    assert done[1]["lost field"]["status"] == "manual"
 
 
 def test_a_rank_written_beside_the_axis(done):
