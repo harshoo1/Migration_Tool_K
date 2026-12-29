@@ -625,12 +625,15 @@ class SheetConverter:
             d = along[0]
             self.one_order(along, rest)
             now, at = self.place_of(d)
-            if c.kind == "CumTotal":
+            if c.kind in ("CumTotal", "CumPct"):
                 if not adds:
                     raise Unsupported("a running total of something other than a sum or count")
-                dax = (f"VAR _last = {now}\nRETURN\n    IF(NOT ISBLANK({b}), "
-                       f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {at} <= _last)))")
+                running = f"CALCULATE({b}, FILTER(ALLSELECTED({d.ref}), {at} <= _last))"
                 name = f"Running total {base.label}"
+                if c.kind == "CumPct":
+                    running = f"DIVIDE({running}, CALCULATE({b}, ALLSELECTED({d.ref})))"
+                    name, fmt = f"Running percent of total {base.label}", "p0.00%"
+                dax = f"VAR _last = {now}\nRETURN\n    IF(NOT ISBLANK({b}), {running})"
             else:
                 if self.gates:
                     raise Unsupported("a moving calculation on a sheet filtered by a parameter")
@@ -2016,8 +2019,9 @@ class SheetConverter:
                     restart = f"PARTITION BY {', '.join(f'b.c{k}' for k, _ in part)} " if part else ""
                     order = next(k for k, d in dims if d.ref in along)
                     over = f"{restart}ORDER BY {self.place_sql(fields[order], f'b.c{order}', f'b.s{order}')} NULLS FIRST"
-                    if kind == "CumTotal":
-                        value = f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({over} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) END"
+                    if kind in ("CumTotal", "CumPct"):
+                        share = f" / nullif(cast(sum({value}) OVER ({restart}) as double precision), 0)" if kind == "CumPct" else ""
+                        value = f"CASE WHEN {value} IS NOT NULL THEN sum({value}) OVER ({over} ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW){share} END"
                     elif kind == "WindowTotal":
                         a, z = c.window
                         rows = f"OVER ({over} ROWS BETWEEN {-a} PRECEDING AND {z} FOLLOWING)"

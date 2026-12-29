@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from lxml import etree
@@ -556,6 +557,10 @@ def table_calc(nodes) -> TableCalc | None:
     """Read a table calculation. None if any setting on it is unfamiliar."""
     if not nodes:
         return None
+    if [x.get("type") for x in nodes] == ["CumTotal", "PctTotal"]:  # a running total, then its percent of the total: a Pareto line
+        first, second = table_calc(nodes[:1]), table_calc(nodes[1:])
+        same = first and second and (first.direction, first.along) == (second.direction, second.along)
+        return replace(first, kind="CumPct") if same else None
     n = nodes[0]
     for x in nodes[1:]:  # settings of the table calculations inside a formula: known only if all are the same
         same = {k: v for k, v in x.attrib.items() if k != "field"} == n.attrib and "type" not in n.attrib

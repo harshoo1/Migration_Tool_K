@@ -7,7 +7,7 @@ Last updated: 2026-12-29. Update this file in the same commit as your work.
 The tool turns a Tableau workbook into a Power BI project end to end, from a small window or the command line. Phases 2 to 6 of the [plan](PLAN.md) are partly built; the work now is adding conversion rules, in the order real dashboards need them.
 
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
-- On 12 real dashboards from Tableau Public, 196 of 246 sheets convert. The rest are listed as not converted, with the reason.
+- On 12 real dashboards from Tableau Public, 197 of 246 sheets convert. The rest are listed as not converted, with the reason.
 - On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 124 (79%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
@@ -68,7 +68,7 @@ Converted by rules, not compared on Microsoft's engine except Urban Audit. They 
 | Superstore Sales and Orders, The Bar Chart Way | 15 of 22 |
 | Northwind Sales Dashboard | 24 of 34 |
 | Representatives Animated | 4 of 5 |
-| Merchandise Sales Dashboard | 25 of 35 |
+| Merchandise Sales Dashboard | 26 of 35 |
 | Sales Summary | 3 of 5 |
 | Superstore Performance, Executive Summary | 26 of 29 |
 | CRM Sales Dashboard | 11 of 12 |

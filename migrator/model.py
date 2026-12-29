@@ -102,7 +102,7 @@ class DataSource:
 class TableCalc:
     """A quick table calculation, such as percent of total."""
 
-    kind: str  # PctTotal, CumTotal, WindowTotal, Difference, PctDiff, Rank, or Typed for a formula
+    kind: str  # PctTotal, CumTotal, CumPct (the percent of the total of a running total), WindowTotal, Difference, PctDiff, Rank, or Typed for a formula
     direction: str  # Rows (across), Columns (down), Table, Field, ...
     along: tuple[str, ...] = ()  # names of the fields it runs along, for direction Field
     fn: str = "Sum"  # what a moving calculation does: Sum, Avg, Min, Max

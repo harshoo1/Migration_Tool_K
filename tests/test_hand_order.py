@@ -15,6 +15,7 @@ FORMULAS = {"per item": "AVG({FIXED [Item] : SUM([Sales])})", "before last": "b~
             "last year": "SUM(IF [Year] = {MAX([Year])} THEN [Sales] END)", "share": "SUM([Sales]) / SUM({SUM([Sales])})",
             "before": "LOOKUP(SUM([Sales]), -1)", "place": "INDEX()", "run": "RUNNING_SUM(SUM([Sales]))"}
 CHANGE = calc("Difference", "Columns", BACK, diff_options="Relative")
+PARETO = calc("CumTotal", "Columns", aggregation="Sum") + calc("PctTotal", "Columns")
 AVERAGE = moving(-1, 0).replace("'Rows'", "'Columns'")
 DOWN = TYPED.format("Columns")
 
@@ -66,6 +67,10 @@ SHEETS = {
     "place by total": sheet("place by total", [ITEM], calc=DOWN, filters=NO_TIE + by_total(), column="place"),
     "before by total": sheet("before by total", [ITEM], calc=DOWN, filters=NO_TIE + by_total("ASC"), column="before"),
     "running by total": sheet("running by total", [ITEM], calc=calc("CumTotal", "Columns"), filters=NO_TIE + by_total()),
+    "pareto": sheet("pareto", [ITEM], calc=PARETO, filters=NO_TIE + by_total()),
+    "pareto by hand": sheet("pareto by hand", [ITEM], calc=PARETO, filters=HAND),
+    "pareto in a year": sheet("pareto in a year", [ITEM], [YEAR], PARETO, FOUR + order("b", "a", "d", "c")),
+    "pareto along years": sheet("pareto along years", [ITEM], [YEAR], PARETO.replace("Columns", "Rows")),
     "top 2 with place": sheet("top 2 with place", [ITEM], calc=DOWN, filters=top(2) + by_total(), column="place"),
     "context, same numbers": sheet("context, same numbers", [], calc="", filters=only("a", "b", extra="context='true'"), column="per item"),
     "context by a fixed formula": known(sheet("context by a fixed formula", [ITEM], calc="", filters=LAST)),
@@ -76,13 +81,16 @@ SHEETS = {
     "context, then a filter": known(sheet("context, then a filter", [ITEM], calc="", filters=LAST + IN_LAST)),
     # Refused, because the result would be a guess:
     "context, category": known(sheet("context, category", ["none:in last:nk"], calc="", filters=LAST)),
+    "pareto, two directions": sheet("pareto, two directions", [ITEM], [YEAR], calc("CumTotal", "Rows") + calc("PctTotal", "Columns"), FOUR),
+    "percent, then running": sheet("percent, then running", [ITEM], calc=calc("PctTotal", "Columns") + calc("CumTotal", "Columns"), filters=HAND),
+    "pareto, tie": sheet("pareto, tie", [ITEM], calc=PARETO, filters=by_total()),
     "place by total, tie": sheet("place by total, tie", [ITEM], calc=DOWN, filters=by_total(), column="place"),
     "place by total, by year": sheet("place by total, by year", [ITEM], [YEAR], DOWN, FOUR + by_total(), "place"),
     "value missing": sheet("value missing", [ITEM], calc=CHANGE, filters=BAD),
     "turned round": sheet("turned round", [ITEM], calc=CHANGE, filters=order("e", "a", "c", "b", "d", direction="DESC")),
     "unknown kind": sheet("unknown kind", [ITEM], filters=without("a", "kind='other'")),
 }
-REFUSED = list(SHEETS)[22:]
+REFUSED = list(SHEETS)[26:]
 
 
 def book(folder: Path) -> Path:
@@ -125,6 +133,15 @@ def test_calculations_follow_the_order_of_a_total(done):
     assert values(done, "before by total") == {"e": None, "c": 5, "b": 40, "a": 50}
     assert values(done, "running by total") == {"a": 60, "b": 110, "c": 150, "e": 155}
     assert values(done, "top 2 with place") == {"a": 1, "b": 2}
+
+
+def test_pareto(done):
+    assert values(done, "pareto") == {"a": 0.387097, "b": 0.709677, "c": 0.967742, "e": 1}  # of 155
+    assert values(done, "pareto by hand") == {"e": 0.025641, "a": 0.333333, "c": 0.538462, "b": 0.794872, "d": 1}  # of 195
+    r = values(done, "pareto in a year")  # 2020: b 30, a 10, d 40, c 10, of 90
+    assert [r[i + "2020"] for i in "badc"] == [0.333333, 0.444444, 0.888889, 1]
+    r = values(done, "pareto along years")
+    assert [r["a" + y] for y in ("2020", "2021", "2022")] == [0.166667, 0.5, 1] and (r["e2020"], r["e2022"]) == (1, None)
 
 
 def test_fixed_formulas_come_after_context_filters(done):
