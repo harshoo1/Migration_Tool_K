@@ -72,6 +72,8 @@ The formula becomes a tree, and the tree becomes DAX. The two languages differ i
 - **Filters on the data source** remove the rows from the data itself, before anything is worked out, as Tableau does. They can use a field or its year, quarter, month or day. The converted data no longer holds the removed rows.
 - **Filters on totals** become a measure that is 1 where the total passes, used as a filter on the visual. With a table calculation on the same sheet they are refused, because Tableau filters first.
 - **Filters on table calculations**, such as `RANK(SUM([Sales])) <= 10`. Tableau hides the rows after everything is worked out, so percent of total and other calculations still see all rows. They become a measure that is 1 where the calculation passes, used as a filter on the visual. In a matrix, or next to another table calculation, the numbers themselves are emptied instead (measures named "… (filtered)"), because a filter on the visual would give a different result there.
+- **Gantt bars without a size** are thin lines at a value, mostly a target drawn on a bar. The target becomes a bar of its own next to the first, so both numbers stay visible. Alone, the lines become dots.
+- **Colour on only some marks.** A sheet with several axes can split one of them by colour and not the other. Power BI would split both, so it is refused, unless the marks are bars of sums, whose totals stay the same.
 
 ## When Claude Code is used
 
@@ -124,7 +126,7 @@ Data is packed inside the model, so the report needs no file paths or gateway. V
 - Data sources whose fiscal year does not start in January
 - Live database connections
 - Maps with several layers, territories made by grouping places, maps split by a field that is not a place
-- Gantt and density charts, stories, most dashboard actions
+- Gantt bars with a length (such as time lines and waterfalls), density charts, charts that split several numbers by colour, stories, most dashboard actions
 - Filters on relative dates, filters on a row number along text (such as `INDEX() <= 10` over names) or on a calculation with its own sort order, bottom N, top N by percent or together with a context filter
 - Reference lines worked out from data
 

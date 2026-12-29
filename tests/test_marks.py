@@ -1,0 +1,67 @@
+"""Gantt bars used as thin lines, and colour on only some of the marks. Uses the rows of test_top_moving."""
+
+import csv
+import json
+from pathlib import Path
+
+import pytest
+
+import test_top_moving as base
+from migrator.pipeline import run
+from test_top_moving import ITEM, SUM, YEAR, sheet
+
+FORMULAS = {"target": "SUM([Sales]) * 2", "largest": "MAX([Sales])"}
+BIG, TARGET = "usr:largest:qk", "usr:target:qk"
+COLOR = f"<color column='[d].[{ITEM}]'/>"
+
+
+def chart(name, panes, rows, cols=(YEAR,)):
+    """panes: (mark, the axis it is drawn on, its encodings)."""
+    extra = "".join(f"<column-instance column='[{n}]' derivation='User' name='[usr:{n}:qk]' type='quantitative'/>" for n in FORMULAS)
+    body = "".join(f"<pane y-axis-name='[d].[{axis}]'><mark class='{mark}'/><encodings>{e}</encodings></pane>" for mark, axis, e in panes)
+    x = sheet(name, rows, cols).replace("</datasource-dependencies>", extra + "</datasource-dependencies>")
+    return x[:x.index("<panes>")] + f"<panes>{body}</panes>" + x[x.index("</panes>") + 8:]
+
+
+SHEETS = {
+    "bar and target": chart("bar and target", [("Bar", SUM, ""), ("GanttBar", TARGET, "")], [SUM, TARGET]),
+    "ticks": chart("ticks", [("GanttBar", SUM, "")], [SUM]),
+    "one colour of bars": chart("one colour of bars", [("Bar", SUM, COLOR)], [SUM]),
+    # Refused, because the numbers or the picture would be wrong:
+    "real gantt": chart("real gantt", [("GanttBar", SUM, f"<size column='[d].[{TARGET}]'/>")], [SUM]),
+    "colour on the bars only": chart("colour on the bars only", [("Bar", SUM, COLOR), ("GanttBar", BIG, "")], [SUM, BIG]),
+    "colour on the line only": chart("colour on the line only", [("Line", BIG, COLOR), ("Circle", BIG, "")], [BIG, BIG]),
+    "two numbers by colour": chart("two numbers by colour", [("Bar", SUM, COLOR), ("Bar", BIG, COLOR)], [SUM, BIG]),
+}
+REFUSED = list(SHEETS)[3:]
+
+
+def book(folder: Path) -> Path:
+    return base.book(folder, FORMULAS, SHEETS)
+
+
+@pytest.fixture(scope="module")
+def done(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("marks")
+    r = run(str(book(folder)), str(folder / "out"), lambda **_: None, use_claude=False)[0]
+    assert r["file_problems"] == 0
+    out = Path(r["folder"])
+    return out, {s["sheet"]: s for s in json.loads((out / "migration_report.json").read_text())["sheet_details"]}
+
+
+def rows(done, name):
+    assert done[1][name]["status"] != "manual", done[1][name]
+    head, *found = csv.reader(open(done[0] / "checks" / f"{name}.expected.csv", encoding="utf-8"))
+    return head, sorted(found)
+
+
+def test_target_line_keeps_both_numbers(done):
+    # Sales by year: 95, 35, 65. The target is twice that.
+    assert rows(done, "bar and target") == (["Year", "Sales", "target"], [["2020", "95", "190"], ["2021", "35", "70"], ["2022", "65", "130"]])
+    assert rows(done, "ticks")[1] == [["2020", "95"], ["2021", "35"], ["2022", "65"]]
+    assert len(rows(done, "one colour of bars")[1]) == 14
+
+
+@pytest.mark.parametrize("name", REFUSED)
+def test_wrong_charts_are_refused(done, name):
+    assert done[1][name]["status"] == "manual"

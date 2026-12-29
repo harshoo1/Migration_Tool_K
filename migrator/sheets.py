@@ -1128,6 +1128,7 @@ class SheetConverter:
 
     def chart(self, measures, dims, other, enc, vertical, marks) -> None:
         v = self.v
+        ticks = "GanttBar" in marks and not enc.get("size")  # without a size, a Gantt bar is a thin line at the value
         color = [i for i in enc.get("color", []) if not self.is_measure(i)]
         series = color[:1]
         headings = [i for i in dims + other if self.is_measure(i)]
@@ -1140,22 +1141,33 @@ class SheetConverter:
         placed = {(i.column, i.derivation) for i in dims + other + series}
         split = [i for t in ("lod", "text", "shape", "size", "color") for i in enc.get(t, [])
                  if not self.is_measure(i) and (i.column, i.derivation) not in placed]
+        adds = all(m.derivation in ("Sum", "Count") for m in measures) and marks <= {"Automatic", "Bar", "Area"}
         if split:
             note = "Tableau splits these marks by another field, which is left out here."
-            if all(m.derivation in ("Sum", "Count") for m in measures) and marks <= {"Automatic", "Bar", "Area"}:
+            if adds:
                 v.check(note + " The totals are the same.")
             else:
                 v.manual(note)
         category = [i for i in dims if (i.column, i.derivation) not in {(c.column, c.derivation) for c in series}]
+        if series and marks != {"Pie"}:  # a second pie is the hole of a ring
+            if series[0] in self.ws.uneven and series[0] not in dims + other and not adds:
+                v.manual("Tableau splits only some of its marks by colour, and Power BI would split all of them.")
+            if len(set(measures)) > 1:
+                v.manual("It shows several numbers, each split by colour. A Power BI chart can split only one.")
         nested = len(category) < len(dims)  # the colour is also an axis level: side by side bars
         dated = any(i.derivation in DATE_PARTS or i.derivation in DATE_TRUNCS or
                     self.m.fields.type(i.ds, F.Ref(i.column)) in ("date", "datetime") for i in category)
         mark = next(iter(marks - {"Automatic"}), "Automatic") if len(marks) == 1 else "Automatic"
         distinct = list(dict.fromkeys(measures))
-        if "GanttBar" in marks and "Bar" in marks and len(distinct) == 1 and not enc.get("size"):
-            marks.discard("GanttBar")  # a thin line drawn at the end of each bar
-            v.looks.append("The line at the end of each bar is not drawn.")
-            mark = "Bar" if marks == {"Bar"} else mark
+        if ticks:
+            marks.discard("GanttBar")
+            if not marks:
+                mark = "Circle"
+                v.looks.append("Tableau draws thin lines here. They are dots in Power BI.")
+            elif marks <= {"Bar", "Automatic"}:
+                mark = "Bar"
+                v.looks.append("The line at the end of each bar is not drawn." if len(distinct) == 1 else
+                               "The thin line that marks a second number is a bar of its own.")
         if len(distinct) > 1 and not any(i.special == "measure_values" for i in self.ws.rows + self.ws.cols):
             v.check("Tableau draws these measures on separate axes. They share one axis here.")
         if len(marks) > 1 and marks <= {"Automatic", "Line", "Circle", "Shape"} and len(distinct) == 1:

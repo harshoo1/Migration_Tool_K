@@ -383,6 +383,9 @@ class _Reader:
             folded=any(e.get("fold") == "true" for e in t.iter("encoding")))
         sheet.has_map = t.find("view/mapsources/mapsource") is not None
         sheet.names = {i: n for (_, n), i in known.items()}
+        axes = [p for p in t.findall("panes/pane") if p.get("x-axis-name") or p.get("y-axis-name")]
+        on = [{self.field(e.get("column"), known) for e in p.findall("encodings/*")} for p in axes]
+        sheet.uneven = set().union(*on) - set.intersection(*on) - {None} if on else set()
         for e in list(t.iter("encoding")) + list(self.xml.findall("datasources/datasource//style-rule[@element='mark']/encoding")):
             if e.get("attr") != "color":
                 continue

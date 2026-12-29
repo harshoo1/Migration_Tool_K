@@ -28,9 +28,9 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group C: charts (`sheets.py`, `report.py`)
 
-**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ. Bar plus line is a combo chart in Power BI.
+**6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ. Bar plus line is a combo chart in Power BI. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers. 4 sheets in 3 dashboards, 2 alone, are refused because they split several numbers by colour: a Power BI chart takes only one number with a legend, so each number needs a chart of its own.
 
-**7. Gantt bars.** 19 sheets in 5 dashboards, 10 alone. Often used as a thin cap or a KPI marker on another chart.
+**7. Gantt bars with a length.** 5 sheets in 2 dashboards, none alone: a flow chart and a waterfall.
 
 **8. Marks split by a field that is not on an axis.** 20 sheets in 7 dashboards, 4 alone. Tableau draws one mark for each value of a field on Detail.
 
