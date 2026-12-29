@@ -8,7 +8,7 @@ from pathlib import Path
 from lxml import etree
 
 from .model import (
-    Column, Dashboard, DataSource, Filter, Instance, Issue, Parameter, TextRun,
+    Column, Dashboard, DataSource, Filter, Instance, Issue, Parameter, Period, TextRun,
     Relation, Table, TableCalc, Workbook, Worksheet, Zone,
 )
 from .package import InputProblem
@@ -318,6 +318,11 @@ class _Reader:
                 return Filter(inst, "all") if included in ("all", "") else Filter(
                     inst, "unsupported", detail=f"included values: {included}")
             return Filter(inst, "range", low=low, high=high)
+        if f.get("class") == "relative-date":
+            p = period(f)
+            if p is None or (ds and (p.anchor is None or p.last == 0)):  # the data itself cannot lose other rows each day
+                return Filter(inst, "unsupported", detail="this form of a relative date filter")
+            return Filter(inst, "relative", period=p)
         if f.get("class") != "categorical":
             return Filter(inst, "unsupported", detail=f"{f.get('class')} filter")
         g = f.find("groupfilter")
@@ -506,6 +511,23 @@ def first_days(f: Filter) -> Filter:
         return Filter(f.field, "unsupported", detail="this kind of filter on a month and year")
     day = [v and f"#{v[:4]}-{v[4:]}-01#" for v in values]
     return Filter(f.field, f.kind, day[:-2], low=day[-2], high=day[-1])
+
+
+RELATIVE = {"class", "column", "context", "filter-group", "first-period", "include-future", "include-null", "kind", "last-period",
+            "period-anchor", "period-type", "period-type-v2"}
+
+
+def period(f) -> Period | None:
+    """The periods a relative date filter keeps. None for any form that is not known."""
+    part = f.get("period-type-v2") or f.get("period-type")
+    anchor = re.fullmatch(r"#(\d{4}-\d\d-\d\d)( 00:00:00)?#", f.get("period-anchor") or "")
+    first, last = f.get("first-period") or "", f.get("last-period") or ""
+    if (set(f.keys()) - RELATIVE or len(f) or part not in ("year", "quarter", "month", "week", "day") or (f.get("period-anchor") and not anchor)
+            or not re.fullmatch(r"-?\d+", first) or not re.fullmatch(r"-?\d+", last) or int(first) > int(last)
+            or f.get("include-future") not in ("true", "false") or f.get("include-null") not in ("true", "false")
+            or (int(last) > 0 and f.get("include-future") == "false")):
+        return None
+    return Period(part, int(first), int(last), anchor and anchor.group(1), f.get("include-future") == "true", f.get("include-null") == "true")
 
 
 def linked_field(ref: str | None) -> tuple[str, str]:

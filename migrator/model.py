@@ -125,6 +125,18 @@ class Instance:
 
 
 @dataclass
+class Period:
+    """Whole periods around a day, such as the last 3 months: first -2, last 0."""
+
+    part: str  # year, quarter, month, week or day
+    first: int
+    last: int
+    anchor: str | None  # the day as 2015-05-30, or None for today
+    whole: bool  # the current period to its end, not only to the day
+    null: bool  # empty dates stay
+
+
+@dataclass
 class Filter:
     field: Instance
     kind: str  # all, in, notin, range, unsupported
@@ -132,6 +144,7 @@ class Filter:
     low: str | None = None
     high: str | None = None
     detail: str = ""
+    period: Period | None = None  # for kind relative
     top: tuple[str, str] | None = None  # (how many, formula they are ordered by), for kind top
     context: bool = False
     hidden: bool = False  # Tableau's Hide: not shown, but calculations still count it

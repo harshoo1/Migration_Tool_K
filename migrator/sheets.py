@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
 
 from . import formula as F
 from . import links
@@ -156,6 +157,7 @@ class SheetConverter:
         self.late: tuple = ()  # the same as formulas, if FIXED formulas are worked out after them
         self.late_sql = {}
         self.v, self.ws, self.gates, self.where = v, ws, [], []
+        self.unclear: list = []  # (date field, dates after the day of a relative date filter, its name, its place in where)
         self.onces: list[list[str]] = []  # see ToSql.onces
         self.joins: list[tuple[tuple, str]] = []  # blended numbers already used, and how they join
         self.totals, self.calc_home, self.calc_tables, self.calc_measured = [], "", [], set()
@@ -960,6 +962,8 @@ class SheetConverter:
             raise Unsupported(f"[{bad}] could not be converted")
         if f.kind == "top":
             return self.top(f, col)
+        if f.kind == "relative":
+            f = self.relative(f, col)
         node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
         if self.is_measure(i):
             return self.total_filter(f, node, col)
@@ -968,12 +972,12 @@ class SheetConverter:
             # A FIXED formula inside the context filter itself is worked out before it, over all rows.
             self.where[-1] = self.where[-1] and self.where[-1].replace("{fixed:", "{table:")
             self.context.append((self.m.fields.home(self.ds, F.Ref(i.column)) if self.many else "", self.where[-1]))
-        no_blanks = f.kind == "range" or (f.kind == "in" and None not in f.values)
+        no_blanks = f.kind == "range" or (f.kind == "relative" and not f.period.null) or (f.kind == "in" and None not in f.values)
         self.filter_homes.append((self.m.fields.home(self.ds, F.Ref(i.column)), no_blanks))
         late = self.late and not f.context and self.m.fields.holds_lod(i.ds, F.Ref(i.column))
         if late:
             self.where[-1] = self.after(self.where[-1])
-        if late or self.m.fields.uses_param(i.ds, i.column):
+        if late or self.m.fields.uses_param(i.ds, i.column) or f.kind == "relative":
             self.gates.append(node)
             return
         target = self.field(Instance(i.ds, i.column, i.derivation, i.type))
@@ -984,6 +988,38 @@ class SheetConverter:
             target = Field(target.table, raw, False, target.label, col.datatype, i.column)
         self.v.filters.append(VisualFilter(target, f.kind, f.values, f.low, f.high))
 
+    def relative(self, f, col):
+        """A filter such as "last 3 months". With a fixed day it is a plain range of dates.
+
+        Sources disagree on whether "include-future" keeps the current period to its end or only to the day.
+        So the data must have no shown rows in between, and then both give the same numbers.
+        """
+        i, p = f.field, f.period
+        kind = self.m.fields.type(i.ds, F.Ref(i.column))
+        if i.derivation != "None" or kind not in ("date", "datetime") or self.is_measure(i):
+            raise Unsupported(f"this form of a relative date filter on [{col.caption}]")
+        if p.part == "week" and not self.m.wb.datasources[i.ds].week_start and SUNDAY not in self.v.notes:
+            self.v.check(SUNDAY)
+        if p.last == 0 and p.part != "day":
+            low, high = period_ends(replace(p, whole=False))[1], period_ends(replace(p, whole=True))[1]
+            self.unclear.append((F.Ref(i.column), F.Bin("AND", F.Bin(">=", F.Ref(i.column), low), F.Bin("<", F.Ref(i.column), high)), col.caption, len(self.where)))
+            if p.anchor is None:
+                self.v.check(f"It keeps the current {p.part} of [{col.caption}]. If the data gets dates later than today, check whether they should show.")
+        if p.anchor and kind == "date" and not p.null and p.part != "week":
+            low, high = fixed_days(p)
+            return replace(f, kind="range", low=f"#{low}#", high=f"#{high}#")
+        return f
+
+    def no_later_rows(self) -> None:
+        """The test behind relative date filters, made when all filters of the sheet are known."""
+        for ref, between, caption, own in self.unclear:
+            home = self.m.fields.home(self.ds, ref) if self.many else ""
+            tests = [self.sql(between), *([] if self.many else self.where[:own] + self.where[own + 1:])]
+            if None in tests:
+                raise Unsupported(f"the relative date filter on [{caption}], because its current period could not be tested")
+            self.v.must_hold.append((f"SELECT count(*) = 0 FROM {self.source(home)} WHERE {' AND '.join(tests)}",
+                                     f"The relative date filter on [{caption}] may or may not keep the dates after its day, and the data has such dates."))
+
     def total_filter(self, f, node, col) -> None:
         """Keep the rows of the visual whose total passes."""
         bad = self.m.blocked(self.ds, node)
@@ -993,6 +1029,10 @@ class SheetConverter:
         self.totals.append((node, col))
 
     def make_total_filters(self) -> None:
+        try:
+            self.no_later_rows()
+        except (Unsupported, F.FormulaError) as e:
+            self.v.manual(f"A filter was not converted: {e}.")
         for node, col in self.totals:
             try:
                 f = self.gated(F.If(((node, F.Lit(1, "integer")),), None), f"Filter on {col.caption}", "keep", "integer")
@@ -1787,6 +1827,29 @@ def rank_sql(style: str, direction: str, value: str, restart: str) -> str:
     return f"CASE WHEN {value} IS NOT NULL THEN {place} END"
 
 
+def period_ends(p) -> tuple:
+    """The first moment a relative date filter keeps, and the first moment after it."""
+    day = F.parse(f"#{p.anchor}#") if p.anchor else F.Call("TODAY", ())
+
+    def add(part, n, d):
+        return F.Call("DATEADD", (F.Lit(part, "string"), F.Lit(n, "integer"), d))
+    start = F.Call("DATETRUNC", (F.Lit(p.part, "string"), day))
+    return add(p.part, p.first, start), add(p.part, p.last + 1, start) if p.whole or p.last < 0 else add("day", 1, day)
+
+
+def fixed_days(p) -> tuple[date, date]:
+    """First and last day of whole periods around a fixed day."""
+    day = date.fromisoformat(p.anchor)
+
+    def start(n: int) -> date:
+        if p.part == "day":
+            return day + timedelta(days=n)
+        size = {"year": 12, "quarter": 3, "month": 1}[p.part]
+        months = (day.year * 12 + day.month - 1) // size * size + n * size
+        return date(months // 12, months % 12 + 1, 1)
+    return start(p.first), start(p.last + 1) - timedelta(days=1) if p.whole or p.last < 0 else day
+
+
 def condition(node, f, kind: str):
     """A filter as a formula, so filters and calculations share one set of rules."""
     def lit(v):
@@ -1797,6 +1860,10 @@ def condition(node, f, kind: str):
         if kind == "boolean":
             return F.Lit(v.lower() == "true", "boolean")
         return F.parse(v)
+    if f.kind == "relative":
+        low, end = period_ends(f.period)
+        test = F.Bin("AND", F.Bin(">=", node, low), F.Bin("<", node, end))
+        return F.Bin("OR", test, F.Call("ISNULL", (node,))) if f.period.null else test
     if f.kind == "range":
         parts = []
         if f.low is not None:

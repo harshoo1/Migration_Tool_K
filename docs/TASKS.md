@@ -29,7 +29,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **27. Top N: what is left.** Together with a context filter (Northwind `Highest Profit Margin Products`: work out the places after that filter), and a count of a table whose rows lead to several values (`Revenue by Channels`).
 
-**5. Relative dates and combined ("crossjoin") filters.** 5 sheets. Relative dates move with today's date: expected numbers can now be fixed to the day of the conversion (see "Today's date" in DESIGN).
+**5. Combined ("crossjoin") filters**, and `include-future` of relative dates: find a published dashboard whose data goes past the filter's day (see DECISIONS).
 
 ## Group C: charts (`sheets.py`, `report.py`)
 
