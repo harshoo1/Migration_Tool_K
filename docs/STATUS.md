@@ -25,7 +25,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `f04e9b5`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `2f3ed06`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Commit `f04e9b5`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: table calculations | 7 | 0 | 5 |
 | Test: blends and maps | 8 | 0 | 8 |
 | Test: top N, rank, moving | 15 | 0 | 10 |
-| Test: whole-sheet formulas, totals, FIXED | 20 | 0 | 4 |
+| Test: whole-sheet formulas, totals, FIXED | 21 | 0 | 3 |
 | Test: filter on the data source | 2 | 0 | 0 |
 | Test: table calculations inside formulas | 18 | 0 | 9 |
 | Test: filters on table calculations | 10 | 0 | 4 |
@@ -45,6 +45,7 @@ Commit `f04e9b5`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: parameters shown, tooltips, empty sheets | 4 | 0 | 1 |
 | Test: categories that a parameter switches | 11 | 0 | 0 |
 | Test: totals that mix FIXED results with other values | 17 | 0 | 2 |
+| Test: formulas over several related tables | 16 | 0 | 1 |
 | Five public tutorial workbooks | 14 | 0 | 0 |
 
 Expected numbers are worked out from the workbook's data with Tableau's data engine, not read from a Tableau screen. For two published dashboards about 60 figures were also compared with Tableau's own screen, and agree. They include all 34 figures of the page "Product" of the E-Commerce dashboard, for the product that is selected when it opens.
