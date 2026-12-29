@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'orders'[Region],
+    'lines'[Item],
+    "(row shown)", [Row shown]
+)

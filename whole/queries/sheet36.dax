@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    TREATAS({FALSE()}, 'View'[View]),
+    "heading 0", [heading (2)]
+)

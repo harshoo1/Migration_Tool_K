@@ -1,0 +1,51 @@
+{
+ "sheets": [
+  {
+   "sheet": "items",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with a parameter",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "broken",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with a parameter",
+   "case": "How many = 2",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "with a parameter",
+   "case": "How many = 4",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

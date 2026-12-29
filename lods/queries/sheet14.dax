@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    'D'[Year],
+    "Sales 2", [Sum of Sales],
+    "all items, all years 3", [all items, all years (2)]
+)

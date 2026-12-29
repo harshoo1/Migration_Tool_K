@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'by'[by],
+    'D'[Year],
+    "Sales 2", [Sum of Sales],
+    "(row shown)", [Row shown]
+)
