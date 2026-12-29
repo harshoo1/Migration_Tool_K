@@ -343,6 +343,10 @@ class _Reader:
                 values = members(kids[1])
                 if values is not None:
                     return Filter(inst, "notin", values)
+                if kids[1].get("function") == "range":
+                    return Filter(inst, "notrange", low=unquote(kids[1].get("from")), high=unquote(kids[1].get("to")))
+        if fn == "filter" and g.get("expression") and [k.get("function") for k in g] == ["level-members"]:
+            return Filter(inst, "test", test=g.get("expression"))
         if fn == "end" and top_filter(g):
             return Filter(inst, "top", top=top_filter(g))
         if fn == "end":

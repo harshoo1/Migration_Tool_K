@@ -560,8 +560,9 @@ class SheetConverter:
         marks = [i for i in dims(e for _, e in self.ws.encodings) if i not in rows + cols and not self.has_one_value(i)]
         if c.direction == "Field":
             every = rows + cols + marks
-            along = [i for i in every if self.instance_name(i) in c.along]
-            if len(along) != len(c.along):
+            named = set(c.along)  # by the name of the field on the sheet, or of the plain field
+            along = [i for i in every if self.instance_name(i) in named or i.derivation == "None" and i.column in named]
+            if len(along) != len(named) or any({self.instance_name(i), i.column} <= named for i in along):
                 raise Unsupported("a table calculation along a field that is not on the sheet")
         elif marks and not rows + cols:
             every = along = marks
@@ -1021,7 +1022,7 @@ class SheetConverter:
             return self.top(f, col)
         if f.kind == "relative":
             f = self.relative(f, col)
-        node = condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
+        node = self.by_condition(f, col) if f.kind == "test" else condition(self.tree(i), f, self.m.fields.type(i.ds, self.tree(i)))
         if self.is_measure(i):
             return self.total_filter(f, node, col)
         self.where.append(self.sql(node))
@@ -1034,7 +1035,7 @@ class SheetConverter:
         late = self.late and not f.context and self.m.fields.holds_lod(i.ds, F.Ref(i.column))
         if late:
             self.where[-1] = self.after(self.where[-1])
-        if late or self.m.fields.uses_param(i.ds, i.column) or f.kind == "relative":
+        if late or self.m.fields.uses_param(i.ds, i.column) or f.kind in ("relative", "notrange", "test"):
             self.gates.append(node)
             return
         target = self.field(Instance(i.ds, i.column, i.derivation, i.type))
@@ -1044,6 +1045,23 @@ class SheetConverter:
         if i.derivation == "None":
             target = Field(target.table, raw, False, target.label, col.datatype, i.column)
         self.v.filters.append(VisualFilter(target, f.kind, f.values, f.low, f.high))
+
+    def by_condition(self, f, col):
+        """A filter set by a formula. A total is worked out for each value of the field, before the other filters, as in Tableau."""
+        i, node = f.field, F.parse(f.test)
+        used = [n.name for n in F.walk(node) if isinstance(n, F.Ref) and not self.m.fields.is_param(n)]
+        if i.derivation != "None" or self.is_measure(i) or self.m.fields.type(i.ds, node) != "boolean":
+            raise Unsupported(f"a condition on [{col.caption}]")
+        bad = self.m.blocked(i.ds, node)
+        if bad or self.m.fields.blends(i.ds, node):
+            raise Unsupported(f"a condition on [{col.caption}] that uses a field that could not be converted")
+        if not self.m.fields.node_is_agg(i.ds, node):
+            if set(used) - {i.column}:
+                raise Unsupported(f"a condition on [{col.caption}] that reads another field of the row")
+            return node
+        if any(x.context and x is not f for x in self.ws.filters) or any(isinstance(n, F.Call) and F.is_table_calc(n) for n in self.whole(node)):
+            raise Unsupported(f"a condition on a total for each [{col.caption}], together with a context filter or a table calculation")
+        return F.Lod("FIXED", (F.Ref(i.column),), node)
 
     def relative(self, f, col):
         """A filter such as "last 3 months". With a fixed day it is a plain range of dates.
@@ -2037,6 +2055,10 @@ def condition(node, f, kind: str):
             raise Unsupported("a range filter with no limits")
         return parts[0] if len(parts) == 1 else F.Bin("AND", *parts)
     null = F.Call("ISNULL", (node,))
+    if f.kind == "notrange":
+        if kind not in ("integer", "real", "date", "datetime"):
+            raise Unsupported("a filter that leaves out a range of text, because the order can differ")
+        return F.Bin("OR", F.Un("NOT", condition(node, replace(f, kind="range"), kind)), null)
     solid = tuple(lit(v) for v in f.values if v is not None)
     has_null = None in f.values
     if f.kind == "in":

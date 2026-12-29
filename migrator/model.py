@@ -139,12 +139,13 @@ class Period:
 @dataclass
 class Filter:
     field: Instance
-    kind: str  # all, in, notin, range, unsupported
+    kind: str  # all, in, notin, range, notrange, test (a formula that must be true), top, relative, unsupported
     values: list[str | None] = field(default_factory=list)
     low: str | None = None
     high: str | None = None
     detail: str = ""
     period: Period | None = None  # for kind relative
+    test: str = ""  # the formula, for kind test
     top: tuple[str, str] | None = None  # (how many, formula they are ordered by), for kind top
     context: bool = False
     hidden: bool = False  # Tableau's Hide: not shown, but calculations still count it
