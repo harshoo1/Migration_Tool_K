@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    "Sales 1", [Sum of Sales],
+    "Place of Item 2", [Place of Item]
+)

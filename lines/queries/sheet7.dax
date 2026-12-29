@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "Sum Sales 0", [Sum line of Sum of Sales]
+)
