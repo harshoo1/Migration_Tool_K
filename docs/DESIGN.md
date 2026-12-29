@@ -30,7 +30,7 @@ Files are recognised by their first bytes, not by their extension.
 |---|---|---|
 | `.twbx` | Zip package | Unpacked into the work folder; unsafe paths refused |
 | `.twb` | XML | Parsed directly |
-| `.hyper` | Tableau's binary database | Tableau's official Hyper API, on a copy, so values are exact |
+| `.hyper` | Tableau's binary database, as an extract or read directly by the workbook | Tableau's official Hyper API, on a copy, so values are exact |
 | `.tde` | Older binary format | Not readable outside Tableau: the report says to save it again in Tableau |
 | Excel, CSV | Used when there is no extract | Read with the types and layout the workbook recorded. A changed or missing file stops the read. Joins on equal fields are supported |
 | Images | PNG, JPG | Copied into the report |

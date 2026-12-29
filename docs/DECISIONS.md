@@ -55,4 +55,5 @@ Newest last. Add a line when something is decided, or when a mistake taught some
 - **Fields of a formula can be missing or unconverted.** Check `Model.blocked` before using one, or the measure names something that does not exist.
 - **Analysis Services on GitHub:** the instance name CHECK is reserved, so it is called NUMBERS, and it is found through the SQL Browser service.
 - **SUMMARIZECOLUMNS leaves out rows whose numbers are all empty.** The comparison counts them instead of failing.
+- **One sheet must never stop a workbook.** A parameter on the Colour of a map raised a `KeyError`, and a dashboard of 46 sheets gave nothing. `SheetConverter.convert` now reports a fault as a gap of that sheet. `tools/try_all.py` lists such sheets under "The tool has a fault": fix them first.
 - **Passing file checks is not enough.** Other tools produced models that passed validation and were still refused by Power BI Desktop. Ours has not been opened in Power BI yet.

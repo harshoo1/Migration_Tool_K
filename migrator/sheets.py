@@ -110,6 +110,7 @@ class RefLine:
     sql: str | None = None
 
 
+FAULT = "The tool has a fault and could not handle this sheet"
 CELL_COLOURS = "Cell colours are not carried over."
 BAR_COLOURS = "Colours that follow a number are not carried over."
 
@@ -180,6 +181,16 @@ class SheetConverter:
         self.m, self.params = model, params or {}  # parameter values to use instead of the saved ones
 
     def convert(self, ws: Worksheet, late: bool = False) -> Visual:
+        """One sheet. A fault of this tool on one sheet must not stop the others, so it is reported like any other gap."""
+        try:
+            return self.convert_sheet(ws, late)
+        except Exception as e:  # not a known gap, which raises Unsupported and is handled where it happens
+            v = Visual(ws.name, "tableEx")
+            v.manual(f"{FAULT} ({type(e).__name__}: {str(e)[:100]}). Please tell the developers.")
+            v.sql_problem = "the sheet is not fully converted"
+            return v
+
+    def convert_sheet(self, ws: Worksheet, late: bool = False) -> Visual:
         """late: work FIXED formulas out after the context filters, inside the measures of this sheet."""
         v = Visual(ws.name, "tableEx")
         used = [i.ds for i in ws.rows + ws.cols + [e for _, e in ws.encodings] if i.ds in self.m.wb.datasources]
@@ -371,6 +382,8 @@ class SheetConverter:
 
     def has_one_value(self, i: Instance) -> bool:
         """A field with the same value on every row, such as a unit chosen by a parameter, splits nothing."""
+        if i.ds == "Parameters":
+            return True
         try:
             return self.m.fields.one_value(i.ds, F.Ref(i.column))
         except F.FormulaError:
@@ -1630,7 +1643,7 @@ class SheetConverter:
         if not v.roles["Series"]:
             v.roles.pop("Series")
         for i in color:
-            shown = self.m.fields.column(i.ds, i.column).aliases
+            shown = self.m.fields.column(i.ds, i.column).aliases if i.ds in self.m.wb.datasources else {}
             v.colors = {shown.get(k, k): c for k, c in self.ws.colors.get(i.column, {}).items()}
         size = [i for i in enc.get("size", []) if self.is_measure(i)]
         if size and not v.filled:

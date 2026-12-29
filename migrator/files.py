@@ -10,6 +10,8 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 from tableauhyperapi import (
@@ -37,7 +39,7 @@ def build(ds: DataSource, wb: Workbook, hyper, target: Path) -> Path:
             relation = ds.related[home].relation if home else ds.relation
             if relation is None:
                 raise Unsupported("the workbook does not say which file it reads")
-            source = Loader(ds, wb, conn).sql(relation)
+            source = Loader(ds, wb, conn, target.stem).sql(relation)
             cols = [c for c in ds.columns.values() if c.parent and c.table == home]
             if not cols:
                 raise Unsupported("the workbook does not list its columns")
@@ -55,8 +57,8 @@ def build(ds: DataSource, wb: Workbook, hyper, target: Path) -> Path:
 
 
 class Loader:
-    def __init__(self, ds: DataSource, wb: Workbook, conn):
-        self.ds, self.wb, self.conn = ds, wb, conn
+    def __init__(self, ds: DataSource, wb: Workbook, conn, database: str):
+        self.ds, self.wb, self.conn, self.database = ds, wb, conn, database
         conn.catalog.create_schema_if_not_exists("raw")
 
     def sql(self, r) -> str:
@@ -87,6 +89,8 @@ class Loader:
         settings = self.ds.files.get(r.get("connection") or "", {})
         kind = settings.get("class", "")
         layout = r.find("columns")
+        if kind == "hyper":
+            return self.extract(r, settings)
         if kind not in EXCEL | TEXT:
             raise Unsupported(f"it connects live ({kind or 'unknown'}) and has no extract. In Tableau, create an extract and save as .twbx")
         if layout is None or not layout.findall("column"):
@@ -118,6 +122,32 @@ class Loader:
             if len(head) < len(columns):
                 raise Unsupported(f"{short} has changed: it has {len(head)} columns and the workbook expects {len(columns)}")
         return self.insert(r.get("name"), columns, rows, dates, short)
+
+    def extract(self, r, settings) -> str:
+        """A table of a Tableau data file that the workbook reads directly, without an extract of its own."""
+        file = settings.get("dbname", "")
+        short = file.replace("\\", "/").rsplit("/", 1)[-1]
+        path = package.locate(self.wb.root, file)
+        parts = re.fullmatch(r"\[((?:[^\]]|\]\])+)\]\.\[((?:[^\]]|\]\])+)\]", r.get("table") or "")
+        if path is None:
+            raise Unsupported(f"its file {short} is missing. Put it next to the workbook, or save the workbook as .twbx")
+        if package.identify(path) != "hyper" or parts is None:
+            raise Unsupported(f"{short} is not a Tableau data file this tool can read")
+        table = TableName("raw", r.get("name"))
+        if self.conn.catalog.has_table(table):
+            raise Unsupported("it reads the same table twice")
+        with tempfile.TemporaryDirectory() as folder:  # a copy, because opening a data file can change it
+            copy = shutil.copy(path, Path(folder) / "copy.hyper")
+            self.conn.catalog.attach_database(copy, "packed")
+            try:
+                source = TableName("packed", *(x.replace("]]", "]") for x in parts.groups()))
+                if not self.conn.catalog.has_table(source):
+                    raise Unsupported(f"{short} has no table {r.get('table')}")
+                # With two files open, names must say which one.
+                self.conn.execute_command(f"CREATE TABLE {TableName(self.database, 'raw', r.get('name'))} AS SELECT * FROM {source}")
+            finally:
+                self.conn.catalog.detach_database("packed")
+        return str(table)
 
     def insert(self, name: str, columns, rows, dates, short: str) -> str:
         table = TableName("raw", name)
