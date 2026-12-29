@@ -186,6 +186,8 @@ class Report:
             if v.hide_line:
                 style["strokeShow"] = yes(False)
             objects["lineStyles"] = [{"properties": style}]
+        if v.labels:  # 1: whole numbers in the format of the measure, not shortened to thousands
+            objects["labels"] = [{"properties": {"show": yes(), "labelDisplayUnits": lit("1D")}}]
         if v.type.endswith("ComboChart"):  # without a second axis, both share one scale
             objects["valueAxis"] = [{"properties": {"secShow": yes(v.second_axis)}}]
         if v.hide_category:

@@ -133,6 +133,7 @@ class Visual:
     notes: list[str] = field(default_factory=list)
     looks: list[str] = field(default_factory=list)
     markers: bool = False
+    labels: bool = False  # the numbers are written on the marks
     second_axis: bool = False  # the line of a combined chart has a scale of its own
     hide_line: bool = False
     hide_category: bool = False
@@ -1923,6 +1924,15 @@ class SheetConverter:
         labels = [f for f in (self.field(i) for i in enc.get("text", []) if self.is_measure(i)) if f and f.ref not in shown]
         if labels and self.v.type != "scatterChart":
             self.v.looks.append("The number written on the chart is in the tooltip instead.")
+        if self.v.type.endswith(("BarChart", "barChart", "ColumnChart", "columnChart", "ComboChart", "lineChart", "AreaChart", "areaChart")) and not labels and self.ws.labels:
+            numbers = [f.ref for role in ("Y", "Y2") for f in self.v.roles.get(role, [])]
+            text = [i for i in enc.get("text", []) if i.special != "measure_values"]
+            if self.ws.labels == "some":
+                self.v.looks.append("Tableau writes the numbers on some marks only, such as the largest. They are not written here.")
+            elif all(self.is_measure(i) and (f := self.field(i)) and f.ref in numbers for i in text):
+                self.v.labels = True  # without a field on Label, Tableau writes the number of the axis
+            else:
+                self.v.looks.append("The text written on the marks is not shown.")
         self.add("Tooltips", *labels, *[i for i in enc.get("tooltip", []) if self.is_measure(i)])
         if not self.v.roles.get("Tooltips"):
             self.v.roles.pop("Tooltips")
