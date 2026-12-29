@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)'[Name],
+    TREATAS({"Liepāja"}, 'City_param'[City_param]),
+    "Dynamic parragraph 1", [Dynamic parragraph (this sheet's filter)],
+    "(row shown)", [Row shown]
+)

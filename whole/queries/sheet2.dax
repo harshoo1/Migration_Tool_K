@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "heading 0", [heading (2)]
+)

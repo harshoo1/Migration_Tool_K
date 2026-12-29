@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "both bosses 1", [both bosses (2)]
+)

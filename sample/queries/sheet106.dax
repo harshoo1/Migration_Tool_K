@@ -1,0 +1,14 @@
+EVALUATE
+SELECTCOLUMNS(SUMMARIZECOLUMNS(
+    'percSealedSurface'[typeMeasure (display) (place)],
+    'percSealedSurface'[year (Year)],
+    'percSealedSurface'[typeMeasure (display) (in order)],
+    TREATAS({"Newham"}, 'City_param'[City_param]),
+    "Pivot Field Values 1", [Sum of Pivot Field Values],
+    "Country Short 3", [Value of Country Short]
+),
+    "0 'percSealedSurface'[year (Year)]", 'percSealedSurface'[year (Year)],
+    "1 'percSealedSurface'[typeMeasure (display) (in order)]", 'percSealedSurface'[typeMeasure (display) (in order)],
+    "2 [Pivot Field Values 1]", [Pivot Field Values 1],
+    "3 [Country Short 3]", [Country Short 3]
+)

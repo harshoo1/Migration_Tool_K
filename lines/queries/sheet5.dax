@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "Min Sales 0", [Min line of Sum of Sales]
+)
