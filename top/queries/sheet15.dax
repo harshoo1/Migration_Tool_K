@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    TREATAS({2}, 'How many'[How many]),
+    "Sales 1", [Sum of Sales (this sheet's filter)],
+    "(row shown)", [Row shown]
+)

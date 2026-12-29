@@ -1,0 +1,11 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    "monthly 1", [Average of monthly],
+    "busiest 2", [Average of busiest],
+    "all cy 3", [Average of all cy],
+    "cust cy 4", [Average of cust cy],
+    "days 5", [Sum of days],
+    "all cy 6", [Sum of all cy],
+    "cust cy 7", [Sum of cust cy]
+)
