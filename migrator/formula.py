@@ -74,6 +74,14 @@ class Lod:
     expr: object
 
 
+def all_of(tests):
+    """One formula that is true when all of them are."""
+    out = tests[0]
+    for x in tests[1:]:
+        out = Bin("AND", out, x)
+    return out
+
+
 TOKEN = re.compile(r"""
     (?P<space>\s+|//[^\n]*|/\*.*?\*/)
   | (?P<num>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)

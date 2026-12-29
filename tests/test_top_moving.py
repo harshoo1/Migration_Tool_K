@@ -32,6 +32,7 @@ def only(*items, extra=""):
     return f"<filter class='categorical' column='[d].[{ITEM}]' {extra}><groupfilter function='union'>{inner}</groupfilter></filter>"
 
 
+YEAR_2022 = ("<filter class='categorical' column='[d].[none:Year:ok]' context='true'><groupfilter function='member' level='[none:Year:ok]' member='2022'/></filter>")
 YEAR_2020 = ("<filter class='categorical' column='[d].[none:Year:ok]' {}><groupfilter function='member' level='[none:Year:ok]' member='2020'/></filter>")
 
 
@@ -68,6 +69,11 @@ SHEETS = {
     "top 2": sheet("top 2", [ITEM], filters=top(2)),
     "top 2 in 2020": sheet("top 2 in 2020", [ITEM], filters=top(2) + YEAR_2020.format("")),
     "top by parameter": sheet("top by parameter", [ITEM], filters=top("[Parameters].[N]")),
+    "bottom 1": sheet("bottom 1", [ITEM], filters=top(1, end="bottom")), "bottom 1 in 2020": sheet("bottom 1 in 2020", [ITEM], filters=top(1, end="bottom") + YEAR_2020.format("")),
+    "bottom by parameter": sheet("bottom by parameter", [ITEM], filters=top("[Parameters].[N]", end="bottom", field="SUM([Sales]) - [Parameters].[N]") + only("a", "e")),
+    "top after context": sheet("top after context", [ITEM], filters=top(2) + YEAR_2020.format("context='true'")),
+    "top after two": sheet("top after two", [ITEM], [YEAR], filters=top(1) + only("a", "b", "c", extra="context='true'") + YEAR_2020.format("").replace("'2020'", "'2021'").replace("<filter ", "<filter context='true' ")),
+    "bottom after context": sheet("bottom after context", [ITEM], filters=YEAR_2020.format("context='true'") + top("[Parameters].[N]", end="bottom")),
     "rank": sheet("rank", [ITEM], calc=calc("Rank", "Columns", rank_options="Competition,Descending")),
     "rank in year": sheet("rank in year", [ITEM], [YEAR], calc("Rank", "Columns", rank_options="ModifiedCompetition,Ascending")),
     "typed rank": sheet("typed rank", [ITEM], calc=TYPED.format("Columns"), column="typed rank"),
@@ -82,8 +88,9 @@ SHEETS = {
     "per item": sheet("per item", [], [YEAR], "", column="per item"),
     # Refused, because the result would be a guess:
     "tie at the end": sheet("tie at the end", [ITEM], filters=top(3)),
-    "bottom": sheet("bottom", [ITEM], filters=top(2, end="bottom")),
-    "top with context": sheet("top with context", [ITEM], filters=top(2) + YEAR_2020.format("context='true'")),
+    "bottom with an empty total": sheet("bottom with an empty total", [ITEM], filters=top(1, end="bottom") + YEAR_2022),
+    "bottom upside down": sheet("bottom upside down", [ITEM], filters=top(1, end="bottom", direction="ASC")),
+    "top in context": sheet("top in context", [ITEM], filters=top(1).replace("<filter ", "<filter context='true' ")),
     "missing cell": sheet("missing cell", [ITEM], [YEAR], moving(-1, 0)),
     "missing month": sheet("missing month", [], [MONTH], moving(-1, 0)),
     "along text": sheet("along text", [ITEM], [YEAR], calc("Difference", "Columns", BACK, diff_options="Relative"), FOUR),
@@ -92,7 +99,7 @@ SHEETS = {
     "from first": sheet("from first", [ITEM], [YEAR], calc("Difference", inside=BACK, diff_options="Fixed"), FOUR),
     "odd": sheet("odd", [ITEM], calc=TYPED.format("Columns"), column="odd"),
 }
-REFUSED = list(SHEETS)[15:]
+REFUSED = list(SHEETS)[21:]
 
 
 def book(folder: Path, formulas: dict = FORMULAS, sheets: dict = SHEETS) -> Path:
@@ -135,6 +142,18 @@ def numbers(done, name, drop="Sales"):
 def test_top_n_ignores_the_other_filters(done):
     assert numbers(done, "top 2", "") == {("a",): 60, ("b",): 50}
     assert numbers(done, "top 2 in 2020", "") == {("a",): 10, ("b",): 30}  # d is larger in 2020
+
+
+def test_bottom_n(done):
+    assert numbers(done, "bottom 1", "") == {("e",): 5} == numbers(done, "bottom 1 in 2020", "")
+    assert numbers(done, "bottom by parameter", "") == {("e",): 5}
+
+
+def test_top_n_after_a_context_filter(done):
+    # In 2020: a 10, b 30, c 10, d 40, e 5. In 2021, among a, b and c: 20, 5, 10.
+    assert numbers(done, "top after context", "") == {("b",): 30, ("d",): 40}
+    assert numbers(done, "top after two", "") == {("a", "2021"): 20}
+    assert numbers(done, "bottom after context", "") == {("e",): 5}
 
 
 def test_top_n_follows_its_parameter(done):

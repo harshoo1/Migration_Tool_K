@@ -588,16 +588,16 @@ def table_calc(nodes) -> TableCalc | None:
                      fn, window, whole, n.get("rank-options", ""))
 
 
-def top_filter(g) -> tuple[str, str] | None:
-    """(how many, formula) of a filter that keeps the largest values. None for any other form."""
+def top_filter(g) -> tuple[str, str, bool] | None:
+    """(how many, formula, whether the smallest stay) of a filter that keeps one end of the values, largest first. None for any other form."""
     order = g.findall("groupfilter")
-    if (g.get("end") != "top" or g.get("units") != "records" or not g.get("count") or len(order) != 1
+    if (g.get("end") not in ("top", "bottom") or g.get("units") != "records" or not g.get("count") or len(order) != 1
             or order[0].get("function") != "order" or order[0].get("direction") != "DESC" or not order[0].get("expression")):
         return None
     inner = order[0].findall("groupfilter")
     if len(inner) != 1 or inner[0].get("function") != "level-members":
         return None
-    return g.get("count"), order[0].get("expression")
+    return g.get("count"), order[0].get("expression"), g.get("end") == "bottom"
 
 
 def members(g) -> list[str | None] | None:

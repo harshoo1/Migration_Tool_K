@@ -146,7 +146,7 @@ class Filter:
     detail: str = ""
     period: Period | None = None  # for kind relative
     test: str = ""  # the formula, for kind test
-    top: tuple[str, str] | None = None  # (how many, formula they are ordered by), for kind top
+    top: tuple[str, str, bool] | None = None  # (how many, formula they are ordered by, True for the smallest), for kind top
     context: bool = False
     hidden: bool = False  # Tableau's Hide: not shown, but calculations still count it
 

@@ -78,12 +78,16 @@ class TopSet:
     node: object  # the total they are ordered by
     ref: str
     size: object
+    kept: tuple = ()  # conditions of the context filters, which come first
+    smallest: bool = False
 
     def dax(self, t: ToDax) -> str:
         # ALL() clears every filter: Tableau picks the values before the sheet's other filters.
-        total = f"(VAR _one = {self.ref} RETURN CALCULATE({t.agg(self.node)}, ALL(), TREATAS({{_one}}, {self.ref})))"
+        table = self.ref[:self.ref.rindex("[")]
+        kept = t.once_before(("kept", self.kept), lambda: f"FILTER(ALL({table}), {t.truth(F.all_of(self.kept), False)})") if self.kept else ""
+        total = f"(VAR _one = {self.ref} RETURN CALCULATE({t.agg(self.node)}, ALL(), TREATAS({{_one}}, {self.ref}){', ' * bool(kept)}{kept}))"
         rows = f"FILTER(CALCULATETABLE(VALUES({self.ref}), ALL()), NOT ISBLANK({total}))"
-        return f"TOPN({t.agg(self.size)}, {rows}, {total}, DESC)"
+        return f"TOPN({t.agg(self.size)}, {rows}, {total}, {'ASC' if self.smallest else 'DESC'})"
 
 
 @dataclass
@@ -1169,13 +1173,13 @@ class SheetConverter:
         place of each value is worked out over the whole table.
         """
         i = f.field
-        count, expression = f.top
+        count, expression, smallest = f.top
         param = FIELD.search(count)
-        others = [x for x in self.ws.filters if x is not f and (x.context or x.kind == "top")]
+        first = [x for x in self.ws.filters if x is not f and x.context and x.kind != "all"]
         if i.derivation != "None" or self.joins:
             raise Unsupported("a top filter over blends or date parts")
-        if others or f.context:
-            raise Unsupported("a top filter together with a context filter or another top filter")
+        if f.context or any(x.kind == "top" and x is not f for x in self.ws.filters):
+            raise Unsupported("a top filter in the context, or together with another top filter")
         node = F.parse(expression)
         if (self.m.fields.uses_param(i.ds, i.column)
                 or self.m.blocked(self.ds, node) or self.m.blocked(self.ds, F.Ref(i.column))
@@ -1199,43 +1203,62 @@ class SheetConverter:
                 raise Unsupported("a top filter ordered by a total of another related table, whose rows do not each lead to one value")
             start = next(iter(self.homes(node)))
             rows = links.joined(self.m.links[self.ds], lambda h: f"{{table:{h}}}", start, [home], self.source(start), "INNER")
+        kept = tuple(self.first_condition(x) for x in first)
+        if kept:
+            if self.many or any(isinstance(n, F.Lod) for x in (node, *kept) for n in self.whole(x)):
+                raise Unsupported("a top filter after a context filter, with a FIXED formula or related tables")
+            tests = [self.sql(x) for x in kept]
+            if None in tests:
+                raise Unsupported("a top filter after a context filter that has no expected-value rule")
+            rows += f" WHERE {' AND '.join(tests)}"
         table = quote_table(self.m.names.table(self.ds, home))
         # The order changes with a parameter, or it reads FIXED columns, which a column of places could not (each would wait for the other).
-        moving = (self.m.fields.node_uses_param(self.ds, node)
+        moving = (bool(kept) or self.m.fields.node_uses_param(self.ds, node)
                   or any(isinstance(n, F.Lod) and n.dims for n in self.whole(node)))
         cleared = "ALL()" if self.many and self.homes(node) != {home} else f"ALL({table})"
         raw = quote_column(self.m.names.columns[(i.ds, i.column)])
-        key = ("top", self.ds, i.column, node)
+        key = ("top", self.ds, i.column, node, smallest)
         if not moving and key not in self.m.by_key:
             t = ToDax(self.m.fields, self.m.names, self.ds)
 
             def total(value):
                 return f"CALCULATE({t.agg(node)}, {cleared}, TREATAS({{{value}}}, {table}{raw}))"
             dax = (f"VAR _own = {table}{raw}\nVAR _total = {total('_own')}\nRETURN\n    IF(ISBLANK(_total), BLANK(), "
-                   f"COUNTROWS(FILTER(ALL({table}{raw}), VAR _other = {table}{raw} RETURN {total('_other')} > _total)) + 1)")
-            self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds, home), f"Place of {col.caption} by {expression}".replace("[", "").replace("]", ""))
+                   f"COUNTROWS(FILTER(ALL({table}{raw}), VAR _other = {table}{raw} RETURN {total('_other')} {'<' if smallest else '>'} _total)) + 1)")
+            self.m.by_key[key] = self.m.names.new_column(self.m.names.table(self.ds, home), f"Place of {col.caption} by {expression}{' from the bottom' if smallest else ''}".replace("[", "").replace("]", ""))
             self.m.add_column(self.m.names.table(self.ds, home), self.m.by_key[key], t.wrap(dax), "integer")
         own, total_sql = self.sql(F.Ref(i.column)), self.sql(node)
         if own is None or total_sql is None:
             raise Unsupported(f"the top filter on [{col.caption}], because ties could not be looked for")
-        places = (f"(SELECT {own} AS m, CASE WHEN {total_sql} IS NOT NULL THEN rank() OVER (ORDER BY {total_sql} DESC NULLS LAST) END AS place "
+        places = (f"(SELECT {own} AS m, CASE WHEN {total_sql} IS NOT NULL THEN rank() OVER (ORDER BY {total_sql} {'ASC' if smallest else 'DESC'} NULLS LAST) END AS place "
                   f"FROM {rows} GROUP BY 1) AS places")
         place = F.Given("" if moving else f"{table}{quote_column(self.m.by_key[key])}", f"(SELECT place FROM {places} WHERE m IS NOT DISTINCT FROM {own})", "integer", home if self.many else "")
         test = F.Bin("<=", place, size)
         n = self.sql(size)
         self.v.must_hold.append((f"SELECT count(*) = least({n}, (SELECT count(place) FROM {places})) FROM {places} WHERE place <= {n}",
                                  f"The top filter on [{col.caption}] has a tie for the last place, and Tableau does not say which one it keeps."))
+        if smallest:
+            self.v.must_hold.append((f"SELECT count(place) = count(*) FROM {places}",
+                                     f"The bottom filter on [{col.caption}] meets values without a total, and Tableau does not say where they stand."))
         self.v.must_hold.append((f"SELECT count(*) = 0 FROM {places} WHERE place <= {n} AND m IS NULL",
                                  f"The top filter on [{col.caption}] would keep the empty value."))
         self.where.append(self.sql(test))
         self.filter_homes.append((home, True))
         if moving:
-            self.gates.append(TopSet(node, table + raw, size))
+            self.gates.append(TopSet(node, table + raw, size, kept, smallest))
         elif param:
             self.gates.append(test)
         else:
             field_ = Field(self.m.names.table(self.ds, home), self.m.by_key[key], False, f"Place of {col.caption}", "integer", i.column)
             self.v.filters.append(VisualFilter(field_, "range", low="1", high=count))
+
+    def first_condition(self, f):
+        """A context filter as a formula, for what Tableau works out after it."""
+        i = f.field
+        if i.special or i.ds != self.ds or i.table_calc or self.is_measure(i) or f.kind not in ("in", "notin", "range", "notrange") or self.m.blocked(self.ds, F.Ref(i.column)):
+            raise Unsupported("a top filter after this kind of context filter")
+        node = self.tree(i)
+        return condition(node, f, self.m.fields.type(self.ds, node))
 
     def whole(self, node):
         """Every part of a formula, following the formulas it uses."""
