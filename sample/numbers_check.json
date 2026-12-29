@@ -1,0 +1,1369 @@
+{
+ "sheets": [
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "WebReferences",
+   "case": "",
+   "rows": 19,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = 's-Gravenhage",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Bielefeld",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Bielefeld",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Bielefeld",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Bielefeld",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Bielefeld",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Bielefeld",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Cerdanyola del Vallès",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Ferrara",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Ferrara",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Ferrara",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Ferrara",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Ferrara",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Ferrara",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Hoorn",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Hoorn",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Hoorn",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Hoorn",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Hoorn",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Hoorn",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Liepāja",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Liepāja",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Liepāja",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Liepāja",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Liepāja",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Liepāja",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Newham",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Newham",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Newham",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Newham",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Newham",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Newham",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Potsdam",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Potsdam",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Potsdam",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Potsdam",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Potsdam",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Potsdam",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Sintra",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Sintra",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Sintra",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Sintra",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Sintra",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Sintra",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "2_% sealed surface in the city",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "3_% land uses UMZ potencially",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 8,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "4_% city population",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "CDD_0_1",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (2)",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "City pop info (3)",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 0,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Obs_dr_0_1_OK",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Observed and projected climate_Table (OK",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 14,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Prec_obs_win_0_1_OK",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "SSR_0_1_OK",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_2",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_resume_onGrid",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "Vulnerability_table",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 12,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "green_0_1_OK",
+   "case": "City_param = Tunbridge Wells",
+   "rows": 1,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "WebReferences",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "UA_cities_tableau_all_05122018 (Tableau_spreadsheet_final_10122018_check)",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "PercLandUsesUMZ",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "able_pivot_2 (Tableau_spreadsheet_final_10122018_check)",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "percSealedSurface",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "Table1",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "SocDecVulnerability",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

@@ -1,0 +1,49 @@
+Chocolatey v2.8.0
+Installing the following packages:
+sql-server-2022
+By installing, you accept licenses for the packages.
+Downloading package from source 'https://community.chocolatey.org/api/v2/'
+
+chocolatey-dotnetfx.extension v1.0.1
+chocolatey-dotnetfx.extension package files install completed. Performing other installation steps.
+ Installed/updated chocolatey-dotnetfx extensions.
+ The install of chocolatey-dotnetfx.extension was successful.
+  Deployed to 'C:\ProgramData\chocolatey\extensions\chocolatey-dotnetfx'
+Downloading package from source 'https://community.chocolatey.org/api/v2/'
+
+netfx-4.7.2 v4.7.2 [Approved]
+netfx-4.7.2 package files install completed. Performing other installation steps.
+Microsoft .NET Framework 4.7.2 or later is already installed.
+ The install of netfx-4.7.2 was successful.
+  Software install location not explicitly set, it could be in package or
+  default install location of installer.
+Downloading package from source 'https://community.chocolatey.org/api/v2/'
+
+sql-server-2022 v16.0.1000.20260902 [Approved]
+sql-server-2022 package files install completed. Performing other installation steps.
+Downloading sql-server-2022 
+  from 'https://download.microsoft.com/download/3/8/d/38de7036-2433-4207-8eae-06e247e17b25/SQLServer2022-x64-ENU-Dev.iso'
+
+Download of SQLServer2022-x64-ENU-Dev.iso (1.08 GB) completed.
+Hashes match.
+C:\Users\runneradmin\AppData\Local\Temp\chocolatey\sql-server-2022\16.0.1000.20260902\SQLServer2022-x64-ENU-Dev.iso
+Installing sql-server-2022...
+sql-server-2022 has been installed.
+MSFT_DiskImage (ImagePath = "C:\Users\runneradmin\AppData\Local\Temp..., StorageType = 1)
+  sql-server-2022 may be able to be automatically uninstalled.
+ The install of sql-server-2022 was successful.
+  Software installed as 'EXE', install location is likely default.
+
+Chocolatey installed 3/3 packages. 
+ See the log for details (C:\ProgramData\chocolatey\logs\chocolatey.log).
+
+Enjoy using Chocolatey? Explore more amazing features to take your
+experience to the next level at
+ https://chocolatey.org/compare
+
+Name            Status
+----            ------
+MSOLAP$NUMBERS Running
+SQLBrowser     Stopped
+
+
