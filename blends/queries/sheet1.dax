@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'S'[City],
+    "Gap 1", [Gap]
+)

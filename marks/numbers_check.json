@@ -1,0 +1,75 @@
+{
+ "sheets": [
+  {
+   "sheet": "bar and target",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "same scale",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "ticks",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "one colour of bars",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "two numbers by colour",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "two numbers, colour on the rows",
+   "case": "",
+   "rows": 13,
+   "matches": true,
+   "empty_rows": 1,
+   "differences": []
+  },
+  {
+   "sheet": "one unit",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "share with a unit",
+   "case": "",
+   "rows": 5,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "D",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}

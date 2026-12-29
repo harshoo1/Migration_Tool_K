@@ -1,0 +1,5 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'S'[City],
+    "Target (P) 1", [Average of Target from P]
+)

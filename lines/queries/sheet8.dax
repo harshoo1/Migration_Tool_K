@@ -1,0 +1,4 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    "Median Sales 0", [Median line of Sum of Sales]
+)

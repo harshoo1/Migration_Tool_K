@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'people'[Boss],
+    FILTER(ALL('people'[Place of Boss by pay]), ((NOT ISBLANK('people'[Place of Boss by pay]) && 'people'[Place of Boss by pay] >= 1) && (NOT ISBLANK('people'[Place of Boss by pay]) && 'people'[Place of Boss by pay] <= 1))),
+    "Sales 1", [Sum of Sales]
+)

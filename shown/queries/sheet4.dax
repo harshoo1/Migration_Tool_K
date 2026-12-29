@@ -1,0 +1,7 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Item],
+    TREATAS({"Two"}, 'How many'[How many name]),
+    "How many 1", [How many],
+    "Sales 2", [Sum of Sales]
+)

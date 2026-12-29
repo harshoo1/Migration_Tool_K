@@ -1,0 +1,8 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'percSealedSurface'[year (Year)],
+    'percSealedSurface'[typeMeasure (display)],
+    TREATAS({"Bielefeld"}, 'City_param'[City_param]),
+    "Pivot Field Values 1", [Sum of Pivot Field Values],
+    "Country Short 3", [Value of Country Short]
+)
