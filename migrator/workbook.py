@@ -438,6 +438,8 @@ class _Reader:
                 palette = e.find("color-palette")
                 sheet.scales.append((what, {k: v for k, v in e.attrib.items() if k not in ("attr", "field")},
                                      palette.get("type") or "" if palette is not None else "", [c.text or "" for c in e.findall("color-palette/color")]))
+        written = [p for p in axes or t.findall("panes/pane") if p.find("encodings/text") is not None]
+        sheet.beside_text = {self.field(e.get("column"), known) for p in written for e in p.findall("encodings/*")} - {None}
         shown = [{f.get("attr"): f.get("value") for f in p.iterfind(".//style-rule[@element='mark']/format")} for p in axes or t.findall("panes/pane")[:1]]
         written = [x.get("mark-labels-show") == "true" and x.get("mark-labels-mode") != "highlight" for x in shown]  # highlight: only on a click
         sheet.labels = "" if not any(written) else "all" if all(written) and {x.get("mark-labels-mode", "all") for x in shown} == {"all"} else "some"

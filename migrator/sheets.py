@@ -1120,6 +1120,8 @@ class SheetConverter:
         for f in self.v.fields() + [k for k, _ in self.calc_keeps]:
             if f.calc and set(f.calc[1]) | set(f.calc[2]) != shown and self.v.status != "manual":
                 self.v.manual("A table calculation runs over fields that this visual does not show.")
+        if any(f.hidden and k.ref not in shown for k, f in self.calc_keeps if not k.measure):
+            self.v.manual("It hides values of a field that this visual does not show.")
 
     def lods_fit(self, node) -> None:
         """INCLUDE and EXCLUDE depend on the fields of the sheet. Refuse sheets where Power BI could see other fields than Tableau."""
@@ -1322,7 +1324,7 @@ class SheetConverter:
         col = self.m.fields.column(i.ds, i.column)
         if self.gates and ((f.kind == "in" and None in f.values) or (f.kind == "notin" and None not in f.values)):
             raise Unsupported(f"a filter that keeps empty values of [{col.caption}], on a sheet filtered by a parameter")
-        if f.hidden and i not in self.ws.rows + self.ws.cols:
+        if f.hidden and i not in self.ws.rows + self.ws.cols and i not in self.ws.beside_text:
             raise Unsupported(f"hidden values of [{col.caption}], which is not on an axis")
         value = self.field(i) if f.hidden else self.quick_calc(i)
         if value is None:
@@ -1584,6 +1586,16 @@ class SheetConverter:
             v.looks.append(CELL_COLOURS)
             if self.is_measure(i) and not text:
                 text = [i]
+        placed = {(i.column, i.derivation) for i in rows + cols + text}
+        split = [i for i in dict.fromkeys(i for t in ("lod", "color", "shape", "size") for i in enc.get(t, []))
+                 if not self.is_measure(i) and (i.column, i.derivation) not in placed and not self.has_one_value(i)]
+        if any(self.is_measure(i) for i in text):
+            beside = [i for i in split if i in self.ws.beside_text]
+            if beside:  # Tableau writes one number for each of its values
+                rows = rows + beside
+                v.looks.append("Tableau splits the numbers by a field it does not write. It is a column of its own here.")
+            if len(beside) < len(split):  # such as the ring around a total
+                v.looks.append("Tableau draws other marks beside these numbers, split by another field. They are not shown here.")
         if cols and text:
             v.type = "pivotTable"
             self.add("Rows", *rows)

@@ -9,7 +9,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 - Every sheet compared so far matches on Microsoft's engine. That covers one real public workbook, small test workbooks and a few tutorial sheets. It is not a general accuracy figure.
 - On 12 real dashboards from Tableau Public, 199 of 246 sheets convert. The rest are listed as not converted, with the reason.
 - On 5 dashboards the tool had never seen, 48 of 156 sheets converted at first (31%). That is the honest figure for a new dashboard today. After the fixes it is 128 (82%), but the rules were chosen by what these dashboards needed, so that figure says nothing about a new one.
-- On 3 more unseen dashboards, run once with the unchanged tool of commit `7dcc4a9`, 29 of 97 sheets converted (30%), no better than the first five. Two faults caused most of it: an error on one sheet stopped a whole workbook of 46 sheets, and a `.hyper` file read directly was not opened. With only these two fixed it is 72 (74%). They are building material from now on.
+- On 3 more unseen dashboards, run once with the unchanged tool of commit `7dcc4a9`, 29 of 97 sheets converted (30%), no better than the first five. Two faults caused most of it: an error on one sheet stopped a whole workbook of 46 sheets, and a `.hyper` file read directly was not opened. With these two fixed and values hidden on Detail converted it is 74 (76%). They are building material from now on.
 - **Nothing has been opened in Power BI yet.** Looks, clicks and map positions are unchecked. This needs a Windows computer and is required before the first release (task 14).
 
 ## Phases

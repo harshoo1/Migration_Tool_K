@@ -35,6 +35,8 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **6. Several axes or chart types on one sheet.** Such sheets convert today with a note that their looks differ, except when the two axes are synchronized. Done: one number as bars and one as a line, upright (`line_over_bars`). Left: reference lines on the second scale (Power BI has none there; the report says so), bars on their side with a line, areas with a line, more than two numbers. Target lines (Gantt bars without a size) are drawn as a second bar and would look better as markers.
 
+**33. Several charts on one sheet, side by side.** About 10 sheets have two or more axes next to each other, each with its own marks and colours. One visual for each axis would be closer to Tableau than one shared axis, and would allow a colour on only one of them. Overlaid axes (`fold`) are another case: a bar with coloured dots over it cannot be drawn by one Power BI visual (3 sheets of Pipeline summary).
+
 **7. Gantt bars with a length.** 5 sheets in 2 dashboards, none alone: a flow chart and a waterfall.
 
 **8. Marks split by a field that is not on an axis.** 10 sheets in 4 dashboards, none alone. Tableau draws one mark for each value of a field on Detail. Fields with one value for the whole sheet are already recognized (`Fields.one_value`).

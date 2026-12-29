@@ -186,6 +186,7 @@ class Worksheet:
     colors: dict[str, dict[str, str]] = field(default_factory=dict)
     gradient: dict | None = None
     scales: list[tuple[Instance, dict, str, list[str]]] = field(default_factory=list)  # colours that follow a number: (field, settings, kind of palette, its colours)
+    beside_text: set[Instance] = field(default_factory=set)  # fields on the same marks as a written number
     labels: str = ""  # numbers or text written on the marks: all of them, some, or none
     own_colors: bool = False  # words of a label have a colour of their own
     has_map: bool = False  # Tableau draws a map behind the marks
