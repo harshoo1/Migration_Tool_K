@@ -110,6 +110,9 @@ class RefLine:
     sql: str | None = None
 
 
+CELL_COLOURS = "Cell colours are not carried over."
+BAR_COLOURS = "Colours that follow a number are not carried over."
+
 # How Tableau totals the marks for a reference line: its DAX and its SQL.
 LINES = {"average": ("AVERAGEX", "avg(cast({} as double precision))"), "min": ("MINX", "min({})"), "max": ("MAXX", "max({})"),
          "sum": ("SUMX", "sum({})"), "median": ("MEDIANX", "percentile_cont(0.5) within group (order by {})")}
@@ -138,6 +141,11 @@ class Visual:
     colors: dict[str, str] = field(default_factory=dict)
     gradient: Field | None = None
     gradient_reversed: bool = False
+    paint: Field | None = None  # a measure for the colour of numbers or bars: a colour code, or a number if there is a scale
+    painted: list[Field] = field(default_factory=list)  # the columns of a table it colours; empty for bars
+    backs: bool = False  # it colours the cells and not the words in them
+    scale: tuple = ()  # the colours for the smallest and the largest number
+    colour_check: Visual | None = None  # the same sheet with the colour codes as a column, to compare them as well
     filled: bool = False  # a map that colours areas instead of drawing dots
     blends: list = field(default_factory=list)  # (data source, SQL) whose answers the expected numbers join
     must_hold: list = field(default_factory=list)  # (SQL that must be true in the data, what is wrong otherwise)
@@ -219,7 +227,81 @@ class SheetConverter:
             if x.total and v.sql:
                 x.sql = f"SELECT {x.sql.format(f'c{v.fields().index(x.of)}')} FROM ({v.sql}) AS marks"
         self.after_context()
+        self.colour()
         return v
+
+    def colour(self) -> None:
+        """Colour numbers and bars by a measure. This is the last step and only about looks, so it never refuses a sheet."""
+        v, ws = self.v, self.ws
+        by = list(dict.fromkeys(i for t, i in ws.encodings if t == "color"))
+        table = v.type in ("tableEx", "pivotTable")
+        if v.status == "manual" or len(by) != 1 or by[0].special or not self.is_measure(by[0]):
+            return
+        numbers = [f for f in v.fields() if f.measure]
+        if table:
+            words = any(t == "text" for t, _ in ws.encodings) or any(i.special == "measure_values" for _, i in ws.encodings)
+            v.backs = set(ws.marks) == {"Square"} or not words and set(ws.marks) <= {"Automatic", "Text"}
+            if any(self.is_measure(i) for i in ws.rows + ws.cols if not i.special) or not (v.backs or words and not ws.own_colors and set(ws.marks) <= {"Automatic", "Text"}):
+                return
+            heads = {(i.column, i.derivation) for i in ws.rows + ws.cols}
+            painted = [f for f in v.roles["Values"] if f.measure or v.type == "pivotTable"] if heads else v.roles["Values"]
+        elif v.type in ("clusteredBarChart", "clusteredColumnChart", "barChart", "columnChart"):
+            painted = []
+            if len(v.roles.get("Y", [])) != 1 or v.roles.get("Series") or not set(ws.marks) <= {"Automatic", "Bar"}:
+                return
+        else:
+            return
+        before = v.status, list(v.notes), list(v.must_hold), v.sql_problem
+        f = self.field(by[0])
+        if v.status != before[0] or v.must_hold != before[2]:  # its colour is not worth a condition on the data
+            f = None
+        v.status, v.notes, v.must_hold, v.sql_problem = before
+        dims = {x.ref for x in v.fields() if not x.measure}
+        if f is None or not f.measure or not numbers or f.calc and set(f.calc[1]) | set(f.calc[2]) != dims:
+            return
+        value = self.colour_dax(by[0], f)
+        if value is None:
+            return
+        # Power BI asks for the colour together with the numbers. It must stay empty where they are, or it would add rows.
+        dax = f"IF(NOT ({' && '.join(f'ISBLANK({x.ref})' for x in numbers)}), {value[0]})"
+        key = ("colour", self.ds, dax)
+        if key not in self.m.by_key:
+            self.m.add_measure(self.ds, key, f"Colour by {f.label}", dax, None, f.table)
+        v.paint, v.painted, v.scale = Field(f.table, self.m.by_key[key], True, f.label), painted, value[1]
+        v.looks = [x for x in v.looks if x not in (CELL_COLOURS, BAR_COLOURS)]
+        if v.sql and value[2] and not any(x.calc or x.once or not x.sql or '"__' in x.sql for x in [*numbers, f]):
+            sql = f"CASE WHEN {' OR '.join(f'{x.sql} IS NOT NULL' for x in numbers)} THEN {value[2]} END"
+            self.v = replace(v, roles={**v.roles, "Colour": [replace(v.paint, sql=sql)]}, ref_lines=[], sql=None, notes=[], must_hold=[], paint=None)
+            self.expected()
+            v.colour_check, self.v = self.v if self.v.sql else None, v
+
+    def colour_dax(self, i: Instance, f: Field) -> tuple[str, tuple, str] | None:
+        """DAX for the colour of a number, or for the number itself and the two ends of its scale. Last, the colour in SQL."""
+        scale = next(((s, kind, colours) for x, s, kind, colours in self.ws.scales if x == i), None)
+        if scale:
+            settings, kind, colours = scale
+            ends = tuple(colours[::-1] if settings.get("reverse") == "true" else colours)
+            if len(ends) < 2 or f.kind not in ("integer", "real"):
+                return None
+            if set(settings) <= {"type", "num-steps", "center", "reverse"} and settings.get("num-steps") == "2" and "center" in settings:
+                # Which colour a number exactly in the middle gets is not known, so it gets none.
+                at = f"{float(settings['center'])!r}"
+                return f'SWITCH(TRUE(), ISBLANK({f.ref}), BLANK(), {f.ref} < {at}, "{ends[0]}", {f.ref} > {at}, "{ends[-1]}")', (), \
+                    f"CASE WHEN {f.sql} < {at} THEN '{ends[0]}' WHEN {f.sql} > {at} THEN '{ends[-1]}' END"
+            if set(settings) <= {"type", "reverse"} and kind == "ordered-sequential":
+                return f.ref, (ends[0], ends[-1]), ""
+            return None
+        known = {k: c for k, c in self.ws.colors.get(i.column, {}).items() if c}
+        if f.kind == "boolean":
+            arms = [(f"{f.ref} = {k.upper()}()", f"{f.sql} = {k}", c) for k, c in known.items() if k in ("true", "false")]
+        elif f.kind == "string":
+            arms = [(f"EXACT({f.ref}, {text(k)})", f"{f.sql} = '" + k.replace("'", "''") + "'", c) for k, c in known.items() if k and not k.startswith("%")]
+        else:
+            return None
+        if not arms:
+            return None
+        return (f"SWITCH(TRUE(), ISBLANK({f.ref}), BLANK(), " + ", ".join(f'{a}, "{c}"' for a, _, c in arms) + ")", (),
+                "CASE " + " ".join(f"WHEN {b} THEN '{c}'" for _, b, c in arms) + " END")
 
     def read_context(self) -> None:
         """The context filters, needed before any formula is written."""
@@ -1485,7 +1567,7 @@ class SheetConverter:
         v = self.v
         text = enc.get("text", []) + values
         for i in enc.get("color", []):
-            v.looks.append("Cell colours are not carried over.")
+            v.looks.append(CELL_COLOURS)
             if self.is_measure(i) and not text:
                 text = [i]
         if cols and text:
@@ -1618,7 +1700,7 @@ class SheetConverter:
             self.add("Tooltips", *headings)
             v.looks.append("A number written beside the axis is in the tooltip instead.")
         if len(color) < len(enc.get("color", [])):
-            v.looks.append("Colours that follow a number are not carried over.")
+            v.looks.append(BAR_COLOURS)
         placed = {(i.column, i.derivation) for i in dims + other + series}
         split = [i for t in ("lod", "text", "shape", "size", "color") for i in enc.get(t, [])
                  if not self.is_measure(i) and (i.column, i.derivation) not in placed]

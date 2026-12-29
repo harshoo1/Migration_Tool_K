@@ -221,6 +221,15 @@ class Report:
                     k: {"color": {"Literal": {"Value": s(c)}}, "value": {"Literal": {"Value": x}}}
                     for k, c, x in zip(("min", "mid", "max"), ends, ("0D", "0.5D", "1D"))}}}}}}}},
                 "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}]}})
+        if v.paint:
+            every = {"dataViewWildcard": {"matchingOption": 1}}  # each value, not the totals
+            fill = {"expr": {"FillRule": {"Input": field_expr(v.paint), "FillRule": {"linearGradient2": {
+                k: {"color": {"Literal": {"Value": s(c)}}} for k, c in zip(("min", "max"), v.scale)}}}}} if v.scale else {"expr": field_expr(v.paint)}
+            look = {"backColor" if v.backs else "fontColor" if v.painted else "fill": {"solid": {"color": fill}}}
+            if v.painted:
+                objects["values"] = [{"properties": look, "selector": {"data": [every], "metadata": f"{f.table}.{f.name}"}} for f in v.painted]
+            else:
+                points.append({"properties": look, "selector": {"data": [every]}})
         if points:
             objects["dataPoint"] = points
         if objects:

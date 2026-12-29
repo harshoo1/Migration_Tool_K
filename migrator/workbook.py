@@ -434,6 +434,11 @@ class _Reader:
                     unquote(b.text) or "": m.get("to") for m in e.findall("map") for b in m.findall("bucket")})
             elif e.get("type") == "interpolated" and e in t.iter("encoding"):
                 sheet.gradient = dict(e.attrib)
+            if "interpolated" in (e.get("type") or "") and e in t.iter("encoding") and (what := self.field(ref, known)):
+                palette = e.find("color-palette")
+                sheet.scales.append((what, {k: v for k, v in e.attrib.items() if k not in ("attr", "field")},
+                                     palette.get("type") or "" if palette is not None else "", [c.text or "" for c in e.findall("color-palette/color")]))
+        sheet.own_colors = any(r.get("fontcolor") for r in t.iterfind(".//customized-label//run"))
         # Re-key palettes from instance name to column name.
         by_name = {n: i.column for (_, n), i in known.items()}
         sheet.colors = {
