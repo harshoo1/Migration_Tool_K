@@ -26,7 +26,7 @@ The tool turns a Tableau workbook into a Power BI project end to end, from a sma
 
 ## Numbers check
 
-Commit `12269fa`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
+Commit `4a0586b`. "Not compared" sheets are ones the tool refuses; most test workbooks contain such sheets on purpose.
 
 | Workbook | Sheets that match | Different | Not compared |
 |---|---|---|---|
@@ -55,7 +55,7 @@ Commit `12269fa`. "Not compared" sheets are ones the tool refuses; most test wor
 | Test: numbers written on charts | 9 | 0 | 0 |
 | Test: a data file read directly, a parameter on Colour | 3 | 0 | 0 |
 | Test: tables split by a field on Detail or Colour | 6 | 0 | 0 |
-| Test: unions, merged fields, pivots, a query behind an extract | 0 | 0 | 14 |
+| Test: unions, merged fields, pivots, a query behind an extract | 10 | 0 | 4 |
 | Test: percent of total on stacked bars | 6 | 0 | 5 |
 | Test: filters by a condition or without a range | 10 | 0 | 6 |
 | Test: bars and a line on one chart | 10 | 0 | 0 |
