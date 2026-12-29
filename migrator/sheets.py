@@ -106,7 +106,8 @@ class Visual:
     def check(self, message: str) -> None:
         if self.status == "converted":
             self.status = "check"
-        self.notes.append(message)
+        if message not in self.notes:
+            self.notes.append(message)
 
     def fields(self) -> list[Field]:
         out = []
@@ -183,6 +184,10 @@ class SheetConverter:
         if i.special:
             return None
         try:
+            if i.ds == "Parameters" and i.column in self.m.wb.parameters:
+                p = self.m.wb.parameters[i.column]
+                node = self.param_shown(p)
+                return self.gated(node, p.caption, p.caption, self.m.fields.type(self.ds, node), None, i.column)
             if i.ds != self.ds:
                 return self.other_source(i)
             if i.table_calc:
@@ -257,6 +262,17 @@ class SheetConverter:
         except (Unsupported, F.FormulaError) as e:
             self.v.sql_problem = str(e)
             return None
+
+    @staticmethod
+    def param_shown(p):
+        """A parameter as Tableau writes it on a sheet: by its display name, if the value has one."""
+        ref = F.Ref(p.name, "Parameters")
+        if not p.labels:
+            return ref
+
+        def lit(v):
+            return F.Lit(v, "string") if p.datatype == "string" else F.Lit(v.lower() == "true", "boolean") if p.datatype == "boolean" else F.parse(v)
+        return F.If(tuple((F.Bin("=", ref, lit(v)), F.Lit(name, "string")) for v, name in p.labels.items()), F.Call("STR", (ref,)))
 
     def measure(self, i: Instance, col) -> Field:
         node = self.tree(i)
@@ -777,6 +793,9 @@ class SheetConverter:
                 self.v.check("A dashboard action filters this sheet. " + (
                     "Power BI cross-filtering replaces it." if f.kind == "all" else
                     "The selection saved in the workbook is kept as a fixed filter."))
+            if f.detail == "tooltip":
+                self.v.check("Tableau shows this sheet as a tooltip, for the mark the reader points at. Here it is a page of its own"
+                             + (", with the selection saved in the workbook." if f.kind != "all" else "."))
             if i.special == "measure_names" or f.kind == "all":
                 continue
             if i.ds != self.ds:
@@ -1312,6 +1331,11 @@ class SheetConverter:
         for r in ws.title:
             if r.field is None:
                 parts.append(F.Lit(r.text, "string"))
+                continue
+            p = self.m.wb.parameters.get(r.field.column) if r.field.ds == "Parameters" else None
+            if p and (p.labels or p.datatype in ("string", "integer")):
+                node = self.param_shown(p)
+                parts.append(node if p.labels or p.datatype == "string" else F.Call("STR", (node,)))
                 continue
             if r.field.special or r.field.ds != self.ds:
                 v.check("Part of the title comes from a field that is not converted.")

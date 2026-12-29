@@ -21,6 +21,8 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **24. Show the order that was set by hand.** Calculations already follow a `manual-sort` (`Worksheet.orders`), but the visual still sorts the text its own way and the report only says to check it. It needs a sort column in the model.
 
+**25. Display names in the list of a parameter.** Sheets and titles show the display name ("Revenue"), but the list the reader picks from still shows the stored value ("1"). It needs a second column in the parameter table. 5 of the 12 dashboards use display names.
+
 **21. More typed table calculations.** WINDOW_MEDIAN, RUNNING_SUM inside a formula, and one table calculation inside another. The Email Marketing flow chart uses them, but also needs polygons.
 
 ## Group B: filters (`workbook.py`, `sheets.py`)

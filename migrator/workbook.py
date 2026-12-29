@@ -90,7 +90,10 @@ class _Reader:
                     if bare(c.get("name")) not in ds.columns:
                         self.column(ds, c)
         for w in self.xml.findall("worksheets/worksheet"):
-            self.wb.worksheets.append(self.worksheet(w))
+            if self.is_empty(w):
+                self.issue("info", w.get("name"), "This sheet is empty in Tableau, so it is left out.")
+            else:
+                self.wb.worksheets.append(self.worksheet(w))
         for d in self.xml.findall("dashboards/dashboard"):
             self.wb.dashboards.append(self.dashboard(d))
         for s in self.xml.findall("stories/story"):
@@ -116,7 +119,8 @@ class _Reader:
             )
             if r is not None:
                 p.range_min, p.range_max, p.range_step = r.get("min"), r.get("max"), r.get("granularity")
-            if any(m.get("alias") for m in c.findall("members/member")):
+            p.labels = {unquote(m.get("value")): m.get("alias") for m in c.findall("members/member") if m.get("alias")}
+            if p.labels:
                 self.issue("check", p.caption, "This parameter shows display names. The converted list shows the stored values.")
             self.wb.parameters[p.name] = p
 
@@ -292,8 +296,8 @@ class _Reader:
 
     def filter(self, f, known, ds: str | None = None) -> Filter | None:
         ref = f.get("column") or ""
-        if "].[Action (" in ref:
-            return self.action_filter(f, known)
+        if "].[Action (" in ref or "].[Tooltip (" in ref:
+            return self.action_filter(f, known, "tooltip" if "].[Tooltip (" in ref else "action")
         inst = self.field(ref, known) or (Instance(ds, bare(ref)) if ds and ref else None)
         if ds and inst and inst.column not in self.wb.datasources[ds].columns:
             column, how = linked_field(f"[{ds}].[{inst.column}]")  # a filter on the data source itself, such as [yr:Date:ok]
@@ -306,7 +310,7 @@ class _Reader:
             low, high = f.findtext("min"), f.findtext("max")
             if low is None and high is None:
                 included = f.get("included-values", "")
-                if included == "non-null":
+                if included in ("non-null", "in-range"):  # the other choice is in-range-or-null
                     return Filter(inst, "notin", [None])
                 return Filter(inst, "all") if included in ("all", "") else Filter(
                     inst, "unsupported", detail=f"included values: {included}")
@@ -346,21 +350,28 @@ class _Reader:
                 return Filter(f.field, "unsupported", detail=f"a filter of the kind '{x.get('kind')}'")
         return f
 
-    def action_filter(self, f, known) -> Filter:
+    def action_filter(self, f, known, how: str) -> Filter:
         """What a dashboard action had selected when the workbook was saved."""
         m = FIELD.search(f.get("column"))
         ds, shown = m.group(1), Instance(m.group(1), m.group(2))
         nodes = list(f.iter("groupfilter"))
         if all(n.get("function") in ("level-members", "crossjoin") for n in nodes):
-            return Filter(shown, "all", detail="action")
+            return Filter(shown, "all", detail=how)
         levels = {bare(n.get("level")) for n in nodes if n.get("level")}
         values = members(nodes[0])
         if len(levels) == 1 and values is not None:
             level = levels.pop()
             inst = known.get((ds, level)) or Instance(ds, level)
             if inst.column in self.wb.datasources[ds].columns:
-                return Filter(inst, "in", values, detail="action")
+                return Filter(inst, "in", values, detail=how)
         return Filter(shown, "unsupported", detail="a dashboard action's saved selection")
+
+    @staticmethod
+    def is_empty(w) -> bool:
+        """A sheet that nobody has put anything on, not even a title of its own."""
+        t = w.find("table")
+        used = [*t.findall("view/datasources/datasource"), *t.iterfind(".//encodings/*"), *t.iterfind(".//customized-label"), *w.iterfind("layout-options/title")]
+        return not used and not (t.findtext("rows") or "").strip() and not (t.findtext("cols") or "").strip()
 
     def worksheet(self, w) -> Worksheet:
         t = w.find("table")

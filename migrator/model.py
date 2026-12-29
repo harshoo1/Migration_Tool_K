@@ -49,6 +49,7 @@ class Parameter:
     value: str
     domain: str = "any"  # list, range, any
     members: list[str] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)  # stored value -> the name Tableau shows for it
     range_min: str | None = None
     range_max: str | None = None
     range_step: str | None = None
