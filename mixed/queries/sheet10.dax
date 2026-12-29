@@ -1,0 +1,6 @@
+EVALUATE
+SUMMARIZECOLUMNS(
+    'D'[Year],
+    "Sales 1", [Sum of Sales],
+    "share 2", [share (2)]
+)

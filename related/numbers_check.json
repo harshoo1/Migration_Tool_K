@@ -1,0 +1,48 @@
+{
+ "sheets": [
+  {
+   "sheet": "by region",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "pens",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "lists",
+   "case": "",
+   "rows": 3,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  },
+  {
+   "sheet": "count",
+   "case": "",
+   "rows": 2,
+   "matches": true,
+   "empty_rows": 0,
+   "differences": []
+  }
+ ],
+ "tables": [
+  {
+   "table": "orders",
+   "matches": true,
+   "difference": ""
+  },
+  {
+   "table": "lines",
+   "matches": true,
+   "difference": ""
+  }
+ ]
+}
