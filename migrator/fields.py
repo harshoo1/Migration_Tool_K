@@ -203,6 +203,17 @@ class Fields:
         t = self.tree(ds, name)
         return t is not None and self.node_uses_param(ds, t)
 
+    def one_value(self, ds: str, node) -> bool:
+        """True if a formula gives the same value on every row, because it reads only parameters or totals of all rows."""
+        if isinstance(node, F.Lod):
+            return node.kind == "FIXED" and not node.dims or node.kind == "TABLE"
+        if isinstance(node, F.Ref) and not self.is_param(node):
+            t = self.tree(ds, node.name) if node.ds in (None, ds) else None
+            return t is not None and self.one_value(ds, t)
+        if isinstance(node, F.Call) and (node.name == "RANDOM" or F.is_aggregate(node) or F.is_table_calc(node)):
+            return False
+        return all(self.one_value(ds, c) for c in F.children(node))
+
     def node_is_agg(self, ds: str, node) -> bool:
         if isinstance(node, F.Lod):
             return False

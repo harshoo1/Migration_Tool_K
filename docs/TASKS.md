@@ -10,7 +10,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 ## Group A: table calculations (`sheets.py`, `formula.py`, `to_dax.py`)
 
-**20. Table calculations on sheets with a field on Colour or Detail.** 6 sheets in 3 dashboards, 4 alone, two of them because of a filter. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
+**20. Table calculations on sheets with a field on Colour or Detail.** 4 sheets in 2 dashboards, 3 alone, two of them because of a filter. Find out which fields Tableau counts for "across" and "down" when a field is not on an axis.
 
 **22. Row numbers along text.** `INDEX()` over names or order numbers, mostly to show one page of a list. 5 sheets in 3 dashboards, 4 alone. Both tools must put the text in the same order: find out how Tableau sorts text (upper case, accents, punctuation) and refuse values where the order is not certain. These sheets are also filtered by a parameter, which `calc_part` refuses for row counts.
 
@@ -30,7 +30,7 @@ A task is done when: tests with hand-worked values pass, the numbers check match
 
 **7. Gantt bars with a length.** 5 sheets in 2 dashboards, none alone: a flow chart and a waterfall.
 
-**8. Marks split by a field that is not on an axis.** 20 sheets in 7 dashboards, 4 alone. Tableau draws one mark for each value of a field on Detail.
+**8. Marks split by a field that is not on an axis.** 10 sheets in 4 dashboards, none alone. Tableau draws one mark for each value of a field on Detail. Fields with one value for the whole sheet are already recognized (`Fields.one_value`).
 
 **9. Reference lines worked out from data.** Averages and targets drawn across a chart. They do not stop a sheet, but the line is missing.
 

@@ -161,6 +161,13 @@ class SheetConverter:
     def is_measure(self, i: Instance) -> bool:
         return i.derivation in AGGS or i.derivation == "User"
 
+    def has_one_value(self, i: Instance) -> bool:
+        """A field with the same value on every row, such as a unit chosen by a parameter, splits nothing."""
+        try:
+            return self.m.fields.one_value(i.ds, F.Ref(i.column))
+        except F.FormulaError:
+            return False
+
     @staticmethod
     def tree(i: Instance):
         if i.derivation in AGGS:
@@ -404,7 +411,7 @@ class SheetConverter:
         def dims(items):
             return list(dict.fromkeys(i for i in items if not i.special and not self.is_measure(i)))
         rows, cols = dims(self.ws.rows), dims(self.ws.cols)
-        marks = [i for i in dims(e for _, e in self.ws.encodings) if i not in rows + cols]
+        marks = [i for i in dims(e for _, e in self.ws.encodings) if i not in rows + cols and not self.has_one_value(i)]
         if c.direction == "Field":
             every = rows + cols + marks
             along = [i for i in every if self.instance_name(i) in c.along]
@@ -1184,6 +1191,10 @@ class SheetConverter:
         placed = {(i.column, i.derivation) for i in dims + other + series}
         split = [i for t in ("lod", "text", "shape", "size", "color") for i in enc.get(t, [])
                  if not self.is_measure(i) and (i.column, i.derivation) not in placed]
+        same = [i for i in split if self.has_one_value(i)]
+        if same:
+            split = [i for i in split if i not in same]
+            v.looks.append(f"The text of [{self.m.fields.column(same[0].ds, same[0].column).caption}] beside the marks is not shown.")
         adds = all(m.derivation in ("Sum", "Count") for m in measures) and marks <= {"Automatic", "Bar", "Area"}
         if split:
             note = "Tableau splits these marks by another field, which is left out here."
